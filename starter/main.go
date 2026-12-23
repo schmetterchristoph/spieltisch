@@ -1,4 +1,4 @@
-// Spieltisch-Starter: öffnet die Spieltisch-App (GitHub Pages) als Vollbild-Fenster in Edge oder Chrome.
+// Spieltisch-Starter: öffnet die Spieltisch-App (GitHub Pages) als App-Fenster (Vollbild per Antippen) in Edge oder Chrome.
 // Die App selbst kommt immer frisch von der Internetadresse, also kommen Updates automatisch an.
 package main
 
@@ -10,7 +10,7 @@ import (
 	"unsafe"
 )
 
-const appURL = "https://schmetterchristoph.github.io/spieltisch/Spieltisch.html"
+const appURL = "https://schmetterchristoph.github.io/spieltisch/Spieltisch.html?exe=1"
 
 func browsers() []string {
 	var l []string
@@ -34,7 +34,7 @@ func msg(text string) {
 func main() {
 	prof := filepath.Join(os.Getenv("LOCALAPPDATA"), "Spieltisch", "Browserprofil")
 	os.MkdirAll(prof, 0o755)
-	args := []string{"--app=" + appURL, "--start-fullscreen", "--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-pinch", "--overscroll-history-navigation=0"}
+	args := []string{"--app=" + appURL, "--start-maximized", "--user-data-dir=" + prof, "--no-first-run", "--no-default-browser-check", "--autoplay-policy=no-user-gesture-required", "--disable-pinch", "--overscroll-history-navigation=0"}
 	for _, b := range browsers() {
 		if _, err := os.Stat(b); err == nil {
 			cmd := exec.Command(b, args...)

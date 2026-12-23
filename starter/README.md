@@ -1,6 +1,6 @@
 # Spieltisch.exe
 
-Kleiner Windows-Starter: öffnet die App von GitHub Pages als Vollbild-Fenster in Edge (oder Chrome), mit eigenem Browserprofil unter %LOCALAPPDATA%\Spieltisch.
+Kleiner Windows-Starter: öffnet die App von GitHub Pages als App-Fenster in Edge (Vollbild beim ersten Antippen, Viereck oben rechts schaltet es aus) (oder Chrome), mit eigenem Browserprofil unter %LOCALAPPDATA%\Spieltisch.
 
 Bauen (Linux/macOS):
 

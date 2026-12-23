@@ -74,6 +74,8 @@ window.APP=(()=>{let ev=null;const box=document.getElementById('ins');
   if(location.protocol==='file:')help('<h2>App installieren</h2><p>Direkt aus einer Datei geht das Installieren nicht.</p><p>Öffne in Edge oder Chrome die Adresse <b>https://schmetterchristoph.github.io/spieltisch/</b>. Dann leuchtet hier oben links der Knopf <b>gelb</b>. Antippen, „Installieren“, fertig. So bleibt die App auch immer aktuell.</p>');
   else if(loc||location.protocol==='https:'&&!/claude/.test(location.hostname))help('<h2>App installieren</h2><p>Der Browser bietet das Installieren gerade nicht direkt an. Meist ist die App <b>schon installiert</b>: Schau auf dem Desktop oder im Startmenü nach „Spieltisch“.</p><p>Sonst so: <b>Edge</b>: Menü ⋯ → Apps → „Diese Seite als App installieren“. <b>Chrome</b>: Menü ⋮ → Streamen, speichern und teilen → „Seite als App installieren“.</p>');
   else help('<h2>App installieren</h2><p>In der claude.ai-Vorschau geht das nicht.</p><p>Öffne auf dem Spieltisch-PC in Edge oder Chrome die Adresse <b>https://schmetterchristoph.github.io/spieltisch/</b>. Dann leuchtet hier oben links der Knopf gelb.</p>')}
+ // Start über Spieltisch.exe (?exe=1): beim ersten Antippen echtes Seiten-Vollbild, das der Viereck-Knopf oben rechts auch wieder beenden kann.
+ if(/[?&]exe=1/.test(location.search)){let done=false;const go=()=>{if(done||document.fullscreenElement)return;done=true;try{document.documentElement.requestFullscreen().catch(()=>{done=false})}catch(x){}};addEventListener('pointerup',go,true);addEventListener('keydown',go,true)}
  return{install,isApp,ready:()=>!!ev}})();
 </script>
 
