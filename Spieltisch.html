@@ -222,7 +222,7 @@ function Menu(){let tiles=[],rb=[],fs=null,ib=null,pb=[],mt=[],lk=null,lkT=null,
   VG=PAR.visible();const gw=tw*4+gap*3,pages=Math.max(1,Math.ceil(VG.length/8));menuPage=Math.max(0,Math.min(menuPage,pages-1));
   pb=pages>1?[{x:-lw*.3,y:lh*.44,w:lw*.2,h:lh*.075,a:0,d:-1,label:'◀ Zurück'},{x:lw*.3,y:lh*.44,w:lw*.2,h:lh*.075,a:0,d:1,label:'Weiter ▶'}]:[];
   tiles=VG.slice(menuPage*8,menuPage*8+8).map((g,i)=>({g,x:-gw/2+(i%4)*(tw+gap),y:-lh*.19+Math.floor(i/4)*(th+gap),w:tw,h:th}));mt=musicTiles(lw,lh,gw);
-  const r=U()*.036;rb=[[W/2,H-r*1.5],[r*1.5,H/2],[W/2,r*1.5],[W-r*1.5,H/2]].map(([x,y],i)=>({x,y,r,i}));fs={x:W-r*1.6,y:r*1.6,r:r*.85};ib=APP.isApp()?null:{x:r*.6,y:r*.6,w:r*4.6,h:r*1.45};lk={x:r*1.4,y:H-r*1.4,r:r*.8};return{lw,lh,pages}}
+  const r=U()*.036;rb=[[W/2,H-r*1.5],[r*1.5,H/2],[W/2,r*1.5],[W-r*1.5,H/2]].map(([x,y],i)=>({x,y,r,i}));fs={x:W-r*1.6,y:r*1.6,r:r*.85};ib=null;lk={x:r*1.4,y:H-r*1.4,r:r*.8};return{lw,lh,pages}}
  function local(p){const a=SEAT_ANG[menuRot],dx=p.x-W/2,dy=p.y-H/2,c=Math.cos(a),s=Math.sin(a);return{x:dx*c+dy*s,y:-dx*s+dy*c}}
  return{
   up(p){if(p.id===lkId){lkId=null;lkT=null}},
