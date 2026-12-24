@@ -1,0 +1,12 @@
+{
+  "name": "kirmesnacht-flipper",
+  "private": true,
+  "type": "module",
+  "description": "3D-Flipper für den Spieltisch. 'npm install && npm run build' erzeugt flipper3d.js.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --outfile=flipper3d.js",
+    "test": "node test/simulation.mjs"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.24.0" }
+}

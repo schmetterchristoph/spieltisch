@@ -117,7 +117,7 @@ function drawBtn(b){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a);ctx.fillSt
 
 // ---------- Eingabe (Multitouch) ----------
 const ptrs=new Map(),holds=new Map();
-function homeBtns(){if(!scene||!scene.home)return[];const r=U()*.042,m=r*1.35;return[[m,m],[W-m,m],[m,H-m],[W-m,H-m]].map(([x,y])=>({x,y,r}))}
+function homeBtns(){if(!scene||!scene.home)return[];const r=U()*.042,m=r*1.35,all=[[m,m],[W-m,m],[m,H-m],[W-m,H-m]];return(scene.corners?scene.corners().map(i=>all[i]):all).map(([x,y])=>({x,y,r}))}
 cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}const p={id:e.pointerId,x:e.clientX,y:e.clientY};ptrs.set(p.id,p);
  for(const b of homeBtns())if(Math.hypot(p.x-b.x,p.y-b.y)<b.r*1.3){holds.set(p.id,{b,t:performance.now()});return}
  scene.down&&scene.down(p)});
@@ -132,14 +132,14 @@ function drawHome(){const now=performance.now();for(const b of homeBtns()){let p
  ctx.beginPath();ctx.moveTo(b.x-s*1.1,b.y-s*.05);ctx.lineTo(b.x,b.y-s*1.05);ctx.lineTo(b.x+s*1.1,b.y-s*.05);ctx.moveTo(b.x-s*.75,b.y-s*.3);ctx.lineTo(b.x-s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y-s*.3);ctx.stroke();
  if(prog>0){ctx.strokeStyle=COL[2];ctx.lineWidth=b.r*.2;ctx.beginPath();ctx.arc(b.x,b.y,b.r*1.08,-Math.PI/2,-Math.PI/2+Math.min(prog,1)*Math.PI*2);ctx.stroke()}ctx.restore()}}
 
-function go(S){holds.clear();scene=S();resize();if(scene.init)scene.init()}
+function go(S){holds.clear();if(scene&&scene.exit)scene.exit();scene=S();resize();if(scene.init)scene.init()}
 
 // ---------- Startmenü ----------
 const GAMES=[
  {n:'4 Gewinnt',c:'#e23b3b',p:'2 Spieler',ic:'c4',s:()=>Connect4},
  {n:'Airhockey',c:'#2f6fe0',p:'2 Spieler',ic:'air',s:()=>Air},
  {n:'Pong für 4',c:'#16a34a',p:'2 bis 4 Spieler',ic:'pong',s:()=>Pong},
- {n:'Flipper-Duell',c:'#ea580c',p:'2 Spieler',ic:'flip',s:()=>Flipper},{n:'Memory',c:'#9333ea',p:'1 bis 4 Spieler',ic:'mem',s:()=>Memory},
+ {n:'Flipper-Duell',c:'#ea580c',p:'2 Spieler',ic:'flip',s:()=>Flipper},{n:'Kirmes-Flipper 3D',c:'#7c1d6f',p:'1 bis 4 Spieler · wie in der Kneipe',ic:'f3d',s:()=>Kirmes},{n:'Memory',c:'#9333ea',p:'1 bis 4 Spieler',ic:'mem',s:()=>Memory},
  {n:'Ballons',c:'#db2777',p:'1 bis 4 Spieler',ic:'bal',s:()=>Balloons},{n:'Mühle',c:'#b7791f',p:'2 Spieler',ic:'mue',s:()=>Muehle},{n:'Lichtrenner',c:'#0d9488',p:'2 bis 4 Spieler',ic:'tron',s:()=>Tron},
  {n:'Maulwurf',c:'#65a30d',p:'1 bis 4 Spieler',ic:'mole',s:()=>Moles},{n:'Reaktion',c:'#475569',p:'2 bis 4 Spieler',ic:'react',s:()=>Reaction},
  {n:'Mauer-Brecher',c:'#0891b2',p:'1 bis 4 Spieler',ic:'brick',s:()=>Bricks},{n:'Malen',c:'#e11d48',p:'für alle',ic:'paint',s:()=>Paint},
@@ -3267,10 +3267,24 @@ Object.assign(ICON2,{
   ctx.fillStyle='#b45309';rr(x+s*.2,y-s*.5,s*.4,s*.4,s*.06);ctx.fill();ctx.fillStyle='#22d3ee';ctx.beginPath();ctx.moveTo(x+s*.4,y-s*.45);ctx.lineTo(x+s*.5,y-s*.3);ctx.lineTo(x+s*.4,y-s*.15);ctx.lineTo(x+s*.3,y-s*.3);ctx.fill();
   ctx.save();ctx.translate(x-s*.45,y+s*.2);ctx.scale(s*.75,s*.75);ctx.fillStyle='#ea580c';ctx.beginPath();ctx.moveTo(-.25,-.45);ctx.quadraticCurveTo(-.75,-.5,-.72,-.95);ctx.quadraticCurveTo(-.5,-.7,-.2,-.6);ctx.fill();ctx.fillStyle='#f97316';ctx.beginPath();ctx.ellipse(0,-.45,.3,.22,0,0,7);ctx.fill();ctx.beginPath();ctx.arc(.2,-.78,.2,0,7);ctx.fill();
   ctx.beginPath();ctx.moveTo(.3,-.82);ctx.lineTo(.55,-.74);ctx.lineTo(.3,-.66);ctx.fill();ctx.fillStyle='#c2410c';for(const ex of[.05,.25]){ctx.beginPath();ctx.moveTo(ex-.07,-.9);ctx.lineTo(ex+.02,-1.12);ctx.lineTo(ex+.1,-.92);ctx.fill()}ctx.fillStyle=COL[1];ctx.beginPath();ctx.moveTo(.05,-.62);ctx.lineTo(.32,-.58);ctx.lineTo(.2,-.45);ctx.fill();ctx.fillStyle='#111';ctx.beginPath();ctx.arc(.29,-.83,.04,0,7);ctx.fill();ctx.restore()},
+ f3d(x,y,s){const g=ctx.createLinearGradient(x,y-s,x,y+s);g.addColorStop(0,'#1a0b46');g.addColorStop(1,'#d2386c');ctx.fillStyle=g;rr(x-s*1.2,y-s*.95,s*2.4,s*1.9,s*.2);ctx.fill();ctx.strokeStyle='#ffd23a';ctx.lineWidth=s*.07;ctx.beginPath();ctx.arc(x,y-s*.2,s*.55,0,7);ctx.stroke();
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;ctx.lineWidth=s*.04;ctx.beginPath();ctx.moveTo(x,y-s*.2);ctx.lineTo(x+Math.cos(a)*s*.55,y-s*.2+Math.sin(a)*s*.55);ctx.stroke();ctx.fillStyle=['#ff4b5c','#38d9ff','#8cff6a','#ffd23a'][i%4];ctx.beginPath();ctx.arc(x+Math.cos(a)*s*.55,y-s*.2+Math.sin(a)*s*.55,s*.1,0,7);ctx.fill()}
+  ctx.lineCap='round';ctx.lineWidth=s*.2;ctx.strokeStyle='#fff1d6';ctx.beginPath();ctx.moveTo(x-s*.9,y+s*.5);ctx.lineTo(x-s*.25,y+s*.75);ctx.moveTo(x+s*.9,y+s*.5);ctx.lineTo(x+s*.25,y+s*.75);ctx.stroke();const b=ctx.createRadialGradient(x+s*.3,y+s*.2,s*.02,x+s*.36,y+s*.27,s*.2);b.addColorStop(0,'#fff');b.addColorStop(1,'#64748b');ctx.fillStyle=b;ctx.beginPath();ctx.arc(x+s*.36,y+s*.27,s*.18,0,7);ctx.fill()},
  r3d(x,y,s){ctx.fillStyle='#38bdf8';rr(x-s*1.2,y-s*.9,s*2.4,s*1.8,s*.2);ctx.fill();ctx.save();ctx.beginPath();rr(x-s*1.2,y-s*.9,s*2.4,s*1.8,s*.2);ctx.clip();ctx.fillStyle='#64748b';ctx.beginPath();ctx.moveTo(x-s*1.2,y-s*.1);ctx.lineTo(x-s*.6,y-s*.55);ctx.lineTo(x-s*.1,y-s*.1);ctx.lineTo(x+s*.5,y-s*.6);ctx.lineTo(x+s*1.2,y-s*.1);ctx.fill();ctx.fillStyle='#4d7c0f';ctx.fillRect(x-s*1.2,y-s*.12,s*2.4,s*1.1);
   ctx.fillStyle='#ef4444';ctx.beginPath();ctx.moveTo(x-s*.08,y-s*.12);ctx.lineTo(x+s*.08,y-s*.12);ctx.lineTo(x+s*1.1,y+s*.9);ctx.lineTo(x-s*1.1,y+s*.9);ctx.fill();ctx.fillStyle='#6b7280';ctx.beginPath();ctx.moveTo(x-s*.06,y-s*.12);ctx.lineTo(x+s*.06,y-s*.12);ctx.lineTo(x+s*.95,y+s*.9);ctx.lineTo(x-s*.95,y+s*.9);ctx.fill();
   ctx.fillStyle='#fff';for(let k=0;k<3;k++){const t=k/3+.1;ctx.fillRect(x-s*.02*(1+t*4),y-s*.12+t*s*1.02,s*.04*(1+t*4),s*.08*(1+t*2))}ctx.restore();
   ctx.fillStyle=COL[0];rr(x-s*.35,y+s*.35,s*.7,s*.32,s*.06);ctx.fill();ctx.fillStyle='rgba(30,41,59,.85)';ctx.fillRect(x-s*.22,y+s*.28,s*.44,s*.12);ctx.fillStyle='#111';ctx.fillRect(x-s*.38,y+s*.62,s*.16,s*.12);ctx.fillRect(x+s*.22,y+s*.62,s*.16,s*.12)}});
+
+// ---------- Kirmes-Flipper 3D (eigene Datei flipper/flipper3d.js, Quellcode in flipper/src) ----------
+function Kirmes(){let g=null,err=false,dead=false,btns=[];
+ const mk=()=>{if(dead)return;try{g=window.Flipper3D.create({seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Flipper3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='flipper/flipper3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Der Flipper konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ return{home:1,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
+  init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+  resize(){if(g)g.resize()},down(p){if(!g)return;if(g.needSeat()){for(let s=0;s<4;s++)if(btns[s]&&btnHit(btns[s],p)){g.setSeat(s);return}return}g.down(p)},up(p){if(g)g.up(p)},update(dt){if(g)g.update(dt)},
+  draw(){if(!g){bg('#45146e','#0b0628');const a=SEAT_ANG[menuRot];txt(err||'Die Kirmes wird aufgebaut …',W/2,H/2,U()*(err?.032:.05),'#ffd23a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
+   ctx.clearRect(0,0,W,H);g.draw();if(!g.needSeat())return;
+   for(let s=0;s<4;s++){const q=seatPos(s,U()*.09);btns[s]={x:q.x,y:q.y,a:q.a,w:U()*.36,h:U()*.1,label:'Hier spielen',col:'#ffd23a',tc:'#2a0838'};drawBtn(btns[s]);const t=seatPos(s,U()*.175);txt(s%2?'Schmale Seite: wie am echten Flipper':'Wo stehst du?',t.x,t.y,U()*.024,'#fff',t.a,700,true)}}}}
 
 // ---------- Hauptschleife ----------
 let lastT=performance.now();
