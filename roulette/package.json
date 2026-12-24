@@ -1,0 +1,12 @@
+{
+  "name": "roulette-3d",
+  "private": true,
+  "type": "module",
+  "description": "3D-Roulette für den Spieltisch. 'npm install && npm run build' erzeugt roulette3d.js.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --outfile=roulette3d.js",
+    "test": "node test/test.mjs"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.24.0" }
+}
