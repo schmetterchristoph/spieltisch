@@ -1,0 +1,12 @@
+{
+  "name": "purzelwelt-3d",
+  "private": true,
+  "type": "module",
+  "description": "Purzelwelt: 3D-Klötzchenwelt mit Mini-Spielen für den Spieltisch. 'npm install && npm run build' erzeugt purzelwelt.js.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --outfile=purzelwelt.js",
+    "test": "node test/simulation.mjs"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.24.0" }
+}

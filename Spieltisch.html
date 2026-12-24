@@ -175,6 +175,7 @@ const GAMES=[
  {n:'Schreibschule',c:'#2563eb',p:'1 bis 4 · Klasse 1 bis 4',ic:'write',s:()=>Writing},{n:'Stadtbaron',c:'#166534',p:'2 bis 4 Spieler',ic:'city',s:()=>CityBaron},
  {n:'Flinkis Abenteuer',c:'#ea580c',p:'1 bis 2 Spieler · Jump & Run',ic:'jr',s:()=>JumpRun},{n:'Turbo-Tal 3D',c:'#0369a1',p:'1 bis 2 Spieler · 3D-Rennen',ic:'r3d',s:()=>Race3D},
  {n:'Schnecken-Schlacht',c:'#4d7c0f',p:'2 bis 4 Teams',ic:'snail',s:()=>SnailWar},
+ {n:'Purzelwelt 3D',c:'#5b3fc4',p:'1 bis 4 Spieler · 5 Spiele',ic:'purz',s:()=>Purzel},
  {n:'Roulette 3D',c:'#0b5a36',p:'1 bis 4 Spieler · 18+',ic:'roul',s:()=>Roulette},
  {n:'Kneipen-Automat Trio',c:'#8f1410',p:'1 Spieler · nur Spielgeld · 18+',ic:'slot',s:()=>Automat}];
 
@@ -3307,6 +3308,16 @@ function Roulette(){let g=null,err='',dead=false;
  return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
   draw(){if(g){g.draw();return}bg('#0b5a36','#03150c');const a=SEAT_ANG[menuRot];txt(err||'Der Tisch wird gedeckt …',W/2,H/2,U()*(err?.032:.05),'#ffe28a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
+
+// ---------- Purzelwelt 3D (eigene Datei purzelwelt/purzelwelt.js, Quellcode in purzelwelt/src) ----------
+ICON2.purz=(x,y,s)=>{ctx.fillStyle='#7dd3fc';rr(x-s*1.2,y-s*.95,s*2.4,s*1.9,s*.2);ctx.fill();const b=(a,c,f)=>{ctx.fillStyle=f;rr(x+a*s,y+c*s,s*.52,s*.4,s*.08);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';rr(x+a*s,y+c*s,s*.52,s*.12,s*.06);ctx.fill()};b(-1.1,.45,'#7ccf4f');b(-.54,.45,'#ffd257');b(.02,.45,'#ff8fb8');b(.58,.45,'#a78bfa');b(.58,.02,'#38bdf8');
+ ctx.fillStyle='#ff5a5f';rr(x-s*.62,y-s*.78,s*.17,s*.45,s*.07);ctx.fill();rr(x-s*.25,y-s*.78,s*.17,s*.45,s*.07);ctx.fill();rr(x-s*.75,y-s*.45,s*.82,s*.84,s*.22);ctx.fill();for(const d of[-.5,-.18]){ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(x+d*s,y-s*.08,s*.12,s*.15,0,0,7);ctx.fill();ctx.fillStyle='#251a3a';ctx.beginPath();ctx.arc(x+d*s+s*.02,y-s*.06,s*.065,0,7);ctx.fill()}ctx.strokeStyle='#43264a';ctx.lineWidth=s*.05;ctx.lineCap='round';ctx.beginPath();ctx.arc(x-s*.34,y+s*.1,s*.11,.3,2.84);ctx.stroke()};
+function Purzel(){let g=null,err='',dead=false;
+ const mk=()=>{if(dead)return;try{g=window.Purzelwelt.create({ctx,seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Purzelwelt){setTimeout(mk,60);return}const s=document.createElement('script');s.src='purzelwelt/purzelwelt.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Purzelwelt konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+  resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
+  draw(){if(g){g.draw();return}bg('#5b3fc4','#1b1040');const a=SEAT_ANG[menuRot];txt(err||'Die Purzel wachen auf …',W/2,H/2,U()*(err?.032:.05),'#ffd84a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
 
 // ---------- Kneipen-Automat Trio (eigene Datei automat/automat3d.js, Quellcode in automat/src) ----------
 Object.assign(ICON2,{slot(x,y,s){ctx.fillStyle='#c8ccd2';rr(x-s*1.0,y-s*1.05,s*2,s*2.1,s*.14);ctx.fill();ctx.fillStyle='#c0160f';ctx.fillRect(x-s*.88,y-s*.92,s*1.76,s*1.45);
