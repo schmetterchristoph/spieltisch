@@ -175,7 +175,8 @@ const GAMES=[
  {n:'Schreibschule',c:'#2563eb',p:'1 bis 4 · Klasse 1 bis 4',ic:'write',s:()=>Writing},{n:'Stadtbaron',c:'#166534',p:'2 bis 4 Spieler',ic:'city',s:()=>CityBaron},
  {n:'Flinkis Abenteuer',c:'#ea580c',p:'1 bis 2 Spieler · Jump & Run',ic:'jr',s:()=>JumpRun},{n:'Turbo-Tal 3D',c:'#0369a1',p:'1 bis 2 Spieler · 3D-Rennen',ic:'r3d',s:()=>Race3D},
  {n:'Schnecken-Schlacht',c:'#4d7c0f',p:'2 bis 4 Teams',ic:'snail',s:()=>SnailWar},
- {n:'Roulette 3D',c:'#0b5a36',p:'1 bis 4 Spieler · 18+',ic:'roul',s:()=>Roulette}];
+ {n:'Roulette 3D',c:'#0b5a36',p:'1 bis 4 Spieler · 18+',ic:'roul',s:()=>Roulette},
+ {n:'Kneipen-Automat Trio',c:'#8f1410',p:'1 Spieler · nur Spielgeld · 18+',ic:'slot',s:()=>Automat}];
 
 function icon(ic,x,y,s){ctx.save();
  if(ic==='c4'){ctx.fillStyle='#1d4ed8';rr(x-s,y-s,s*2,s*2,s*.25);ctx.fill();for(let i=0;i<3;i++)for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(x+(i-1)*s*.62,y+(j-1)*s*.62,s*.25,0,7);ctx.fillStyle=(i+j)%2?COL[2]:(j===2||i===0)?COL[0]:'#0b1f3a';ctx.fill()}}
@@ -3306,6 +3307,20 @@ function Roulette(){let g=null,err='',dead=false;
  return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
   draw(){if(g){g.draw();return}bg('#0b5a36','#03150c');const a=SEAT_ANG[menuRot];txt(err||'Der Tisch wird gedeckt …',W/2,H/2,U()*(err?.032:.05),'#ffe28a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
+
+// ---------- Kneipen-Automat Trio (eigene Datei automat/automat3d.js, Quellcode in automat/src) ----------
+Object.assign(ICON2,{slot(x,y,s){ctx.fillStyle='#c8ccd2';rr(x-s*1.0,y-s*1.05,s*2,s*2.1,s*.14);ctx.fill();ctx.fillStyle='#c0160f';ctx.fillRect(x-s*.88,y-s*.92,s*1.76,s*1.45);
+  for(const[dx,dy]of[[0,.12],[-.42,-.16],[.42,-.16]]){ctx.fillStyle='#f4f1e8';ctx.strokeStyle='#c8a052';ctx.lineWidth=s*.05;ctx.beginPath();ctx.arc(x+dx*s,y+dy*s,s*.36,0,7);ctx.fill();ctx.stroke();ctx.fillStyle=dx?'#c2281f':'#19a7d8';for(let i=0;i<6;i++){const a=i*Math.PI/3;ctx.beginPath();ctx.arc(x+dx*s+Math.cos(a)*s*.23,y+dy*s+Math.sin(a)*s*.23,s*.055,0,7);ctx.fill()}ctx.fillStyle='#c39a48';ctx.beginPath();ctx.arc(x+dx*s,y+dy*s,s*.09,0,7);ctx.fill()}
+  ctx.fillStyle='#ffc62e';ctx.beginPath();for(let i=0;i<18;i++){const a=i*Math.PI/9,q=s*(i%2?.13:.22);ctx.lineTo(x+Math.cos(a)*q,y-s*.7+Math.sin(a)*q)}ctx.fill();[-.65,-.22,.22,.65].forEach((d,i)=>{ctx.fillStyle=i%3?'#e01810':'#ffc20c';ctx.beginPath();ctx.arc(x+d*s,y+s*.77,s*.14,0,7);ctx.fill()})}});
+function Automat(){let g=null,err=false,dead=false,btns=[];
+ const mk=()=>{if(dead)return;try{g=window.Automat3D.create({seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Automat3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='automat/automat3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Der Automat konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ return{home:1,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
+  init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+  resize(){if(g)g.resize()},down(p){if(!g)return;if(g.needSeat()){for(let s=0;s<4;s++)if(btns[s]&&btnHit(btns[s],p)){g.setSeat(s);return}return}g.down(p)},up(p){if(g)g.up(p)},update(dt){if(g)g.update(dt)},
+  draw(){if(!g){bg('#5a1a0c','#140805');const a=SEAT_ANG[menuRot];txt(err||'Der Automat wird aufgehängt …',W/2,H/2,U()*(err?.032:.05),'#ffcf5c',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
+   ctx.clearRect(0,0,W,H);g.draw();if(!g.needSeat())return;
+   for(let s=0;s<4;s++){const q=seatPos(s,U()*.09);btns[s]={x:q.x,y:q.y,a:q.a,w:U()*.36,h:U()*.1,label:'Hier spielen',col:'#ffd23a',tc:'#3a0a04'};drawBtn(btns[s]);const t=seatPos(s,U()*.175);txt(s%2?'Schmale Seite: Automat besonders groß':'Wo stehst du?',t.x,t.y,U()*.024,'#fff',t.a,700,true)}}}}
 
 // ---------- Hauptschleife ----------
 let lastT=performance.now();

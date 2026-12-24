@@ -16,3 +16,8 @@ Verwendet [three.js](https://threejs.org) (MIT-Lizenz).
 
 Liegt in `roulette/roulette3d.js` und wird erst beim Antippen geladen. Quellcode in `roulette/src`, Bauen mit `cd roulette && npm install && npm run build`. `npm test` prüft alle Auszahlungen und ob die Kugel fair fällt.
 Nach jeder Änderung `roulette3d.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Nur Spielgeld, im Menü mit 18+ gekennzeichnet und im Eltern-Bereich ausblendbar.
+
+## Kneipen-Automat Trio (3D)
+
+Liegt in `automat/automat3d.js` und wird erst beim Antippen geladen. Quellcode in `automat/src`, Bauen mit `cd automat && npm install && npm run build`. `npm test` prüft Gewinnplan, Ausspielungen und Rückzahlung.
+Nach jeder Änderung `automat3d.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Nur Spielgeld, 18+, im Eltern-Bereich ausblendbar. Name, Sonne, Schriftzug und Töne sind eigene Entwürfe.
