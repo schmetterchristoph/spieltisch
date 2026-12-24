@@ -50,7 +50,7 @@ export class Game{
   if(id==='inL'||id==='inR'){this.S('inlane',P);this.add(1000);return}
   if(id==='kick'&&b.vy<0){if(this.demo||p.kick&&!this.tilt){if(!this.demo)p.kick=false;b.vx=.2;b.vy=36;b.y+=.1;this.S('eject');this.sc.burst(.4,3,.4,'#40ff80',14,6);this.msg('GERETTET!','',1.1,'',2)}return}
   if(id==='outL'||id==='outR')this.add(5000)}
- shot(k,v,name,b){this.combo=this.comboT>0?this.combo+1:1;this.comboT=5;const w=this.add(v*this.combo);if(this.combo>1){this.msg(this.combo+'ER KOMBO','+'+fmt(w),1.6,'rays',2);if(this.combo===3)this.say('Super Kombo!')}else this.msg(name,'+'+fmt(w),1.5,k==='orbit'?this.tx.aOrb:this.tx.aRamp,1);this.bonus(1000);return w}
+ shot(k,v,name,b){this.combo=this.comboT>0?this.combo+1:1;this.comboT=5;const w=this.add(v*Math.min(this.combo,8));if(this.combo>1){this.msg(this.combo+'ER KOMBO','+'+fmt(w),1.6,'rays',2);if(this.combo===3)this.say('Super Kombo!')}else this.msg(name,'+'+fmt(w),1.5,k==='orbit'?this.tx.aOrb:this.tx.aRamp,1);this.bonus(1000);return w}
  ramp(n,b){const P=pan(b),k='ramp'+n;this.S('coaster',P);this.sc.flash=Math.max(this.sc.flash,.6);this.sc.light(7,n==='L'?2.2:7,14.5,2,n==='L'?'#ff4050':'#ff40d0',6,2.5);if(this.demo)return;const p=this.p;this.skillOn=false;
   const J=this.tx.jackAll?'L':n;if(this.multi&&this.jack[J]){this.jack[J]=0;const v=this.add(this.finale?300000:150000);this.jackpot('JACKPOT!',v);if(!this.jack.L&&!this.jack.R)this.super=true;return}
   if(this.tx.xAt==='ramp'&&n==='R'&&p.xLit)this.extraBall()
