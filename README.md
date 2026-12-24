@@ -11,3 +11,8 @@ Einmal in Edge oder Chrome öffnen und im Startmenü oben links auf **⬇ Instal
 Der 3D-Flipper liegt in `flipper/flipper3d.js` und wird erst beim Antippen geladen. Quellcode in `flipper/src`, Bauen mit `cd flipper && npm install && npm run build`, Physiktest mit `npm test`.
 Nach jeder Änderung die Versionsnummer `flipper3d.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`.
 Verwendet [three.js](https://threejs.org) (MIT-Lizenz).
+
+## Roulette 3D
+
+Liegt in `roulette/roulette3d.js` und wird erst beim Antippen geladen. Quellcode in `roulette/src`, Bauen mit `cd roulette && npm install && npm run build`. `npm test` prüft alle Auszahlungen und ob die Kugel fair fällt.
+Nach jeder Änderung `roulette3d.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Nur Spielgeld, im Menü mit 18+ gekennzeichnet und im Eltern-Bereich ausblendbar.
