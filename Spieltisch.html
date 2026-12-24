@@ -441,7 +441,7 @@ const PAR=(()=>{
   <div class="grid">${on.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Noch kein Spiel. Unten mit <b>+</b> hinzufügen.</p>'}</div>
   <h3>Nicht im Menü (${off.length}) <small>· mit <b class="pl">+</b> hinzufügen</small></h3>
   <div class="grid">${off.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Alle Spiele sind im Menü.</p>'}</div>
-  <div class="bar" style="margin-top:auto"><button data-a="all">Alle hinzufügen</button><button data-a="none">Alle entfernen</button><button data-a="pin">PIN ändern (jetzt: ${esc(cfg.pin)})</button><button data-a="music">♪ Musik einrichten</button><span style="flex:1"></span><button data-a="close" style="background:#ffc928;color:#14202a">✓ Fertig</button></div>`}
+  <div class="bar" style="margin-top:auto"><button data-a="all">Alle hinzufügen</button><button data-a="none">Alle entfernen</button><button data-a="pin">PIN ändern (jetzt: ${esc(cfg.pin)})</button>${MUSIK_AN?'<button data-a="music">♪ Musik einrichten</button>':''}<span style="flex:1"></span><button data-a="close" style="background:#ffc928;color:#14202a">✓ Fertig</button></div>`}
  function render(){if(!view)return;const keepScroll=(el.querySelector('.main')||{}).scrollTop||0;
   el.innerHTML=`<div class="bx"><header><h2>🔒 Eltern-Bereich</h2><button data-a="close">✕ Schließen</button></header><div class="main">${view==='pin'||view==='newpin'?vPin():vList()}</div></div>`;
   place();const m=el.querySelector('.main');if(m&&view==='list')m.scrollTop=keepScroll}
@@ -468,7 +468,9 @@ const PAR=(()=>{
  return{show,hide,get open(){return !!view},visible:()=>GAMES.filter(g=>!isOff(g))};
 })();
 
-function musicTiles(lw,lh,gw){const w=Math.min(gw*.23,lw*.2),h=Math.min(lh*.12,w*.42),y=-lh*.465;return[{k:'spotify',x:-gw/2,y,w,h},{k:'sonos',x:gw/2-w,y,w,h}]}
+// Musik (Spotify/Sonos) vorerst ausgeblendet. Zum Wiedereinschalten auf true setzen.
+const MUSIK_AN=false;
+function musicTiles(lw,lh,gw){if(!MUSIK_AN)return[];const w=Math.min(gw*.23,lw*.2),h=Math.min(lh*.12,w*.42),y=-lh*.465;return[{k:'spotify',x:-gw/2,y,w,h},{k:'sonos',x:gw/2-w,y,w,h}]}
 function drawMusicTile(t){const sp=t.k==='spotify',S=MUS.state;ctx.save();ctx.fillStyle='rgba(0,0,0,.35)';rr(t.x,t.y+t.h*.05,t.w,t.h,t.h*.22);ctx.fill();ctx.fillStyle=sp?'#1db954':'#141414';rr(t.x,t.y,t.w,t.h,t.h*.22);ctx.fill();
  if(!sp){ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=t.h*.03;rr(t.x,t.y,t.w,t.h,t.h*.22);ctx.stroke()}
  const s=t.h*.26,cx=t.x+t.h*.5,cy=t.y+t.h*.5,ink=sp?'#06200f':'#fff';ctx.fillStyle=ink;ctx.strokeStyle=ink;ctx.lineCap='round';
