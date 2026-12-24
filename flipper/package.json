@@ -4,8 +4,8 @@
   "type": "module",
   "description": "3D-Flipper für den Spieltisch. 'npm install && npm run build' erzeugt flipper3d.js.",
   "scripts": {
-    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --outfile=flipper3d.js",
-    "test": "node test/simulation.mjs"
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --loader:.jpg=dataurl --outfile=flipper3d.js",
+    "test": "node test/simulation.mjs 60 kirmes && node test/simulation.mjs 60 villa && node test/simulation.mjs 60 billard"
   },
   "dependencies": { "three": "0.170.0" },
   "devDependencies": { "esbuild": "0.24.0" }

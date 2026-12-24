@@ -139,7 +139,7 @@ const GAMES=[
  {n:'4 Gewinnt',c:'#e23b3b',p:'2 Spieler',ic:'c4',s:()=>Connect4},
  {n:'Airhockey',c:'#2f6fe0',p:'2 Spieler',ic:'air',s:()=>Air},
  {n:'Pong für 4',c:'#16a34a',p:'2 bis 4 Spieler',ic:'pong',s:()=>Pong},
- {n:'Flipper-Duell',c:'#ea580c',p:'2 Spieler',ic:'flip',s:()=>Flipper},{n:'Kirmes-Flipper 3D',c:'#7c1d6f',p:'1 bis 4 Spieler · wie in der Kneipe',ic:'f3d',s:()=>Kirmes},{n:'Memory',c:'#9333ea',p:'1 bis 4 Spieler',ic:'mem',s:()=>Memory},
+ {n:'Flipper-Duell',c:'#ea580c',p:'2 Spieler',ic:'flip',s:()=>Flipper},{n:'Flipper 3D',c:'#7c1d6f',p:'3 Tische · 1 bis 4 Spieler',ic:'f3d',s:()=>Kirmes},{n:'Memory',c:'#9333ea',p:'1 bis 4 Spieler',ic:'mem',s:()=>Memory},
  {n:'Ballons',c:'#db2777',p:'1 bis 4 Spieler',ic:'bal',s:()=>Balloons},{n:'Mühle',c:'#b7791f',p:'2 Spieler',ic:'mue',s:()=>Muehle},{n:'Lichtrenner',c:'#0d9488',p:'2 bis 4 Spieler',ic:'tron',s:()=>Tron},
  {n:'Maulwurf',c:'#65a30d',p:'1 bis 4 Spieler',ic:'mole',s:()=>Moles},{n:'Reaktion',c:'#475569',p:'2 bis 4 Spieler',ic:'react',s:()=>Reaction},
  {n:'Mauer-Brecher',c:'#0891b2',p:'1 bis 4 Spieler',ic:'brick',s:()=>Bricks},{n:'Malen',c:'#e11d48',p:'für alle',ic:'paint',s:()=>Paint},
@@ -3275,14 +3275,14 @@ Object.assign(ICON2,{
   ctx.fillStyle='#fff';for(let k=0;k<3;k++){const t=k/3+.1;ctx.fillRect(x-s*.02*(1+t*4),y-s*.12+t*s*1.02,s*.04*(1+t*4),s*.08*(1+t*2))}ctx.restore();
   ctx.fillStyle=COL[0];rr(x-s*.35,y+s*.35,s*.7,s*.32,s*.06);ctx.fill();ctx.fillStyle='rgba(30,41,59,.85)';ctx.fillRect(x-s*.22,y+s*.28,s*.44,s*.12);ctx.fillStyle='#111';ctx.fillRect(x-s*.38,y+s*.62,s*.16,s*.12);ctx.fillRect(x+s*.22,y+s*.62,s*.16,s*.12)}});
 
-// ---------- Kirmes-Flipper 3D (eigene Datei flipper/flipper3d.js, Quellcode in flipper/src) ----------
+// ---------- Flipper 3D mit drei Tischen (eigene Datei flipper/flipper3d.js, Quellcode in flipper/src) ----------
 function Kirmes(){let g=null,err=false,dead=false,btns=[];
  const mk=()=>{if(dead)return;try{g=window.Flipper3D.create({seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
- const load=()=>{if(window.Flipper3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='flipper/flipper3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Der Flipper konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ const load=()=>{if(window.Flipper3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='flipper/flipper3d.js?v=2';s.onload=mk;s.onerror=()=>{s.remove();err='Der Flipper konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
  return{home:1,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
   init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(!g)return;if(g.needSeat()){for(let s=0;s<4;s++)if(btns[s]&&btnHit(btns[s],p)){g.setSeat(s);return}return}g.down(p)},up(p){if(g)g.up(p)},update(dt){if(g)g.update(dt)},
-  draw(){if(!g){bg('#45146e','#0b0628');const a=SEAT_ANG[menuRot];txt(err||'Die Kirmes wird aufgebaut …',W/2,H/2,U()*(err?.032:.05),'#ffd23a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
+  draw(){if(!g){bg('#45146e','#0b0628');const a=SEAT_ANG[menuRot];txt(err||'Die Flipper werden aufgebaut …',W/2,H/2,U()*(err?.032:.05),'#ffd23a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
    ctx.clearRect(0,0,W,H);g.draw();if(!g.needSeat())return;
    for(let s=0;s<4;s++){const q=seatPos(s,U()*.09);btns[s]={x:q.x,y:q.y,a:q.a,w:U()*.36,h:U()*.1,label:'Hier spielen',col:'#ffd23a',tc:'#2a0838'};drawBtn(btns[s]);const t=seatPos(s,U()*.175);txt(s%2?'Schmale Seite: wie am echten Flipper':'Wo stehst du?',t.x,t.y,U()*.024,'#fff',t.a,700,true)}}}}
 

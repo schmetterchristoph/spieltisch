@@ -29,5 +29,10 @@ const ANIM={
  spin(D,t){for(let k=0;k<2;k++){const x=k?112:15;for(let i=0;i<8;i++){const a=i*.785+t*4;D.line(x,4,x+Math.cos(a)*12,20+Math.sin(a)*4,1);D.disc(x+Math.cos(a)*12,20+Math.sin(a)*4,1,2)}}},
  rays(D,t){for(let i=0;i<14;i++){const a=i*.4488+t*1.5;D.line(64+Math.cos(a)*26,16+Math.sin(a)*12,64+Math.cos(a)*80,16+Math.sin(a)*50,1)}},
  heart(D,t){for(const x of[12,115]){const r=1+Math.sin(t*9)*.18;for(let j=-9;j<=9;j++)for(let i=-10;i<=10;i++){const u=i/(8*r),v=-j/(8*r),q=u*u+v*v-.55;if(q*q*q-u*u*v*v*v<0)D.px(x+i,14+j,2)}}}};
+Object.assign(ANIM,{
+ bats(D,t){for(let k=0;k<5;k++){const x=((t*70+k*37)%150)-10,y=8+Math.sin(t*4+k*2)*5+(k%3)*6,f=Math.sin(t*22+k)>0?-3:2;D.disc(x,y,1,2);D.line(x-6,y+f,x,y,2);D.line(x+6,y+f,x,y,2)}},
+ stairs(D,t){for(let i=0;i<16;i++){const o=(t*18)%8,x=i*8-o,y=30-i*1.8;D.line(x,y,x+8,y,1);D.line(x+8,y,x+8,y-2,1)}},
+ pool(D,t){const p=(t*.9)%1;D.disc(-6+p*150,26,4,2);for(const[x,y]of[[8,8],[118,8]]){D.ring(x,y,6,2);D.disc(x,y,2,2)}},
+ notes(D,t){for(let k=0;k<6;k++){const x=8+k*22,y=26-((t*22+k*13)%34);D.disc(x,y,2,2);D.line(x+2,y,x+2,y-7,2);D.line(x+2,y-7,x+5,y-5,2)}}});
 ANIM.count=ANIM.rays;
 export const fmt=n=>String(Math.round(n)).replace(/\B(?=(\d{3})+$)/g,'.');
