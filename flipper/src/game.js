@@ -69,14 +69,19 @@ export class Game{
  drain(b){if(this.demo){if(!this.ph.balls.length&&!this.held)this.after(.6,()=>this.serve(true));return}
   const left=this.ph.balls.length+this.held+this.queue;if(!this.tilt&&this.state==='play'&&(this.saveT>0||!this.scored)){this.addBalls(1);if(!this.multi){this.msg('KUGEL GERETTET','NOCHMAL SCHIESSEN',2,'',4);this.S('save');this.say('Kugel gerettet!');this.saveT=Math.min(this.saveT,4)}return}
   if(this.multi&&left<=1){this.S('drain');this.endMulti();return}if(left>0)return;this.endBall()}
- endBall(){this.state='bonus';Snd.music('');this.S('drain');this.sc.giT=.25;const p=this.p,t=this.tilt;let i=0;const tot=t?0:Math.round(((p.bn||0)+Object.keys(p.done).length*20000)*p.mult);
+ endBall(){this.state='bonus';this.bonLeft=0;Snd.music('');this.S('drain');this.sc.giT=.25;const p=this.p,t=this.tilt;let i=0;const tot=t?0:Math.round(((p.bn||0)+Object.keys(p.done).length*20000)*p.mult);
   if(!tot){this.after(t?2.2:1.4,()=>this.next());if(!t)this.msg('SCHADE!','',1.3,'',4);return}
-  const n=14,step=()=>{i++;this.S('bonus',i);this.d.cur=null;this.msg('BONUS '+(p.mult>1?p.mult+'X':''),fmt(tot*i/n),1,'count',5);if(i<n)this.after(.07,step);else{p.score+=tot;this.S('knock');this.after(1.1,()=>this.next())}};this.after(.7,step)}
+  this.bonLeft=tot;const n=14,step=()=>{i++;this.S('bonus',i);this.d.cur=null;this.msg('BONUS '+(p.mult>1?p.mult+'X':''),fmt(tot*i/n),1,'count',5);if(i<n)this.after(.07,step);else{p.score+=tot;this.bonLeft=0;this.S('knock');this.after(1.1,()=>this.next())}};this.after(.7,step)}
  next(){const p=this.p;if(p.extra>0){p.extra--;this.newBall();this.msg('EXTRAKUGEL','SPIELER '+p.n+' NOCHMAL',2.4,'heart',5);return}
   if(this.cur<this.ps.length-1)this.cur++;else{this.cur=0;this.ball++}if(this.ball>3)return this.over();this.newBall()}
- over(){this.state='over';this.ph.balls.length=0;this.sc.giT=.8;this.S('over');this.say('Spiel vorbei!');this.d.cur=null;this.msg('SPIEL VORBEI','',2.4,'',6);this.after(2.4,()=>{this.rank=this.ps.slice().sort((a,b)=>b.score-a.score);this.todo=this.rank.filter(p=>scores().length<8||p.score>scores()[scores().length-1][1]);this.askName()})}
+ over(){this.state='over';this.ph.balls.length=0;this.sc.giT=.8;this.S('over');this.say('Spiel vorbei!');this.d.cur=null;this.msg('SPIEL VORBEI','',2.4,'',6);this.after(2.4,()=>{this.rank=this.ps.slice().sort((a,b)=>b.score-a.score);this.todo=this.rank.filter(p=>!p.named).filter(p=>scores().length<8||p.score>scores()[scores().length-1][1]);this.askName()})}
  askName(){const p=this.todo.shift();if(p&&p.score>0){this.state='name';this.nameP=p;this.S('extra');this.onName&&this.onName(p)}else{this.state='result';this.onResult&&this.onResult(this.rank)}}
- setName(n){const l=scores().concat([[n,this.nameP.score]]).sort((a,b)=>b[1]-a[1]).slice(0,8);store.set({[SK()]:l});this.askName()}
+ setName(n){this.nameP.named=1;const l=scores().concat([[n,this.nameP.score]]).sort((a,b)=>b[1]-a[1]).slice(0,8);store.set({[SK()]:l});this.askName()}
+ // Spielstand: Punkte, Aufgaben und Kugelnummer. Weiter geht es mit der laufenden Kugel am Abschuss.
+ snap(){if(this.demo||!this.ps.length||this.state==='result')return null;const ps=JSON.parse(JSON.stringify(this.ps));let{cur,ball}=this,over=this.state==='over'||this.state==='name',neu=false;
+  if(this.state==='bonus'){const p=ps[cur];p.score+=this.bonLeft||0;neu=true;if(p.extra>0)p.extra--;else if(cur<ps.length-1)cur++;else{cur=0;ball++}over=ball>3}return{ps,cur,ball,over,neu}}
+ resume(o){this.demo=false;this.d.q=[];this.d.cur=null;this.ps=o.ps;this.cur=o.cur;this.ball=o.ball;if(o.over){this.resetTable();this.over();return}
+  const{mult,lanes,kick,bn}=this.p;this.newBall();if(!o.neu)Object.assign(this.p,{mult,lanes,kick,bn})}
  toDemo(){this.resetTable();this.demo=true;this.state='demo';this.ps=[];this.sc.giT=1;this.spinV=0;Snd.music('attract');this.d.cur=null;this.serve(true)}
  // ---------- Bedienung ----------
  flip(i,on){const F=this.ph.fl.filter(f=>f.b===i);if(F[0].held===on)return;for(const f of F)f.held=on;if(this.demo)return;if(this.ph.dead)return;SFX[on?'flipUp':'flipDown'](i?.4:-.4);if(on&&this.p&&this.state==='play'){const L=this.p.lanes;if(this.skillOn)this.skill=(this.skill+(i?1:2))%3;else if(i)L.unshift(L.pop());else L.push(L.shift())}}

@@ -13,7 +13,7 @@ const rand = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] 
 const RACK = i => -0.196 + i * 0.061, CY = 0.043;
 const BTN = { undo: [0.107, 0.05], clear: [0.162, 0.05], again: [0.217, 0.05], done: [0.327, 0.15] };
 
-export function create({ ctx, seat = 0 }) {
+export function create({ ctx, seat = 0, saved: st0 = null }) {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block;pointer-events:none;background:#050302'; document.body.append(cv);
   let sc; try { sc = new Scene(cv); } catch (e) { cv.remove(); throw e; }
   const saved = store.get(); if (saved.q >= 0 && saved.q < QUAL.length) sc.q = saved.q; Snd.musicOn = saved.mus !== false;
@@ -80,6 +80,13 @@ export function create({ ctx, seat = 0 }) {
     flights = []; dirty = true; Snd.duck(false); for (const p of pl) { p.ready = false; p.stake = p.win = 0; }
     if (rounds && round >= rounds) { state = 'end'; t = 0; SFX.win(true); say('Das Spiel ist aus. Die Kasse wird gezählt.'); return; } round++; state = 'bet'; timer = 0; say('Bitte das Spiel zu machen.');
   }
+  // Spielstand: Geld, Einsätze und Runde. Ist die Zahl schon gefallen, wird sie vorher abgerechnet; rollt die Kugel noch, liegen die Einsätze wieder auf dem Tisch.
+  const running = () => state !== 'lobby' && state !== 'end';
+  function save() {
+    const open = state === 'bet' || state === 'spin', paid = state === 'pay' && rolled, over = !open && rounds && round >= rounds;
+    return { rounds, round: open || over ? round : round + 1, hist, over, pl: pl.map(p => ({ on: p.on, bank: p.bank + (open || paid ? 0 : p.win), loan: p.loan, chip: p.chip, bets: open ? p.bets : new Map(), order: open ? p.order : [], last: p.last, best: p.best, idle: p.idle, pause: p.pause })) };
+  }
+  function load(o) { rounds = o.rounds; round = o.round; hist = o.hist; result = null; timer = 0; pl.forEach((p, i) => { Object.assign(p, o.pl[i], { ready: false, win: 0, stake: 0 }); p.shown = p.bank; }); state = o.over ? 'end' : 'bet'; t = 0; dirty = true; }
   const worth = p => p.bank - p.loan;
 
   // ---------- Berührung ----------
@@ -206,8 +213,9 @@ export function create({ ctx, seat = 0 }) {
     }
     const m = muteAt(); ctx.save(); ctx.globalAlpha = Snd.musicOn ? 0.95 : 0.45; ctx.beginPath(); ctx.arc(m.x, m.y, 0.026 * u, 0, 7); ctx.fillStyle = 'rgba(0,0,0,.5)'; ctx.fill(); ctx.translate(m.x, m.y); text('♪', 0, 0.001, 0.034, '#ffe9a8'); if (!Snd.musicOn) { ctx.strokeStyle = '#ff8a70'; ctx.lineWidth = 0.004 * u; ctx.beginPath(); ctx.moveTo(-0.016 * u, 0.016 * u); ctx.lineTo(0.016 * u, -0.016 * u); ctx.stroke(); } ctx.restore();
   }
-  resize(); Snd.start();
+  resize(); if (st0) load(st0); Snd.start();
   return {
+    running, save,
     resize, down, move, up, draw, tick, sc, wheel, pl, get state() { return state; }, get result() { return result; },
     set rounds(v) { rounds = v; }, world,
     update() { const n = performance.now(), d = (n - prev) / 1000; prev = n; perf(d); tick(Math.min(0.05, d)); },

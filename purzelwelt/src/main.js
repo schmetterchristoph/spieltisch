@@ -17,7 +17,7 @@ const GAMES = [
 ];
 const PAL = [B.grass, B.dirt, B.stone, B.wood, B.brick, B.blue, B.yellow, B.white, B.glass, B.leaf, B.lamp, B.spring];
 
-export function create({ ctx, seat = 0 }) {
+export function create({ ctx, seat = 0, saved = null }) {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block;pointer-events:none;background:#1d3f6a'; document.body.append(cv);
   let view; try { view = new View(cv); } catch (e) { cv.remove(); throw e; }
   const sv = store.get(); if (sv.q >= 0 && sv.q < QUAL.length) view.q = sv.q; Snd.on = sv.mus !== false;
@@ -214,12 +214,23 @@ export function create({ ctx, seat = 0 }) {
   function tick(dt) {
     fdt = dt; orbit += dt; msgT = Math.max(0, msgT - dt); for (const p of pl) { p.jt = Math.max(0, (p.jt || 0) - dt); p.nt = Math.max(0, (p.nt || 0) - dt); }
     if (state === 'lobby') { if (wipe) { const a = wipe.t; wipe.t += dt; if (a < 2 && wipe.t >= 2) { const isl = store.get().isl || []; isl[opts[4]] = null; store.set({ isl }); SFX.drop(); } } view.sync(dt); return; }
-    t += dt; if (state === 'count') { const a = Math.ceil(F.c); F.c -= dt * 1.25; if (Math.ceil(F.c) !== a) SFX.count(Math.ceil(F.c) - 1); if (F.c <= 0.35) { state = 'play'; t = 0; } } if (state === 'pause' && t > 2.4) { begin(); return; }
+    t += dt; if (state === 'count') { const a = Math.ceil(F.c); F.c -= dt * 1.25; if (Math.ceil(F.c) !== a) SFX.count(Math.ceil(F.c) - 1); if (F.c <= 0.35) { state = 'play'; t = F.t0 || 0; } } if (state === 'pause' && t > 2.4) { begin(); return; }
     acc += Math.abs(dt - DT) < 0.003 ? DT : dt; let n = 0; while (acc >= DT - 1e-6 && n++ < 4) { acc -= DT; if (state !== 'pause') step(DT); } if (n >= 4) acc = 0; for (const p of hum()) camera(p, dt); view.sync(dt, { party: state === 'end' });
     if (state === 'end' && Math.random() < dt * 5) { const p = order[0]; view.burst(p.c.x, p.c.y + 2.6, p.c.z, 8, COL, 3, 4); }
   }
-  lobbyWorld(); resize(); Snd.start();
-  return { resize, down, move, up, draw, tick, view, pl, start, get state() { return state; }, get w() { return w; }, get F() { return F; }, pick(g, o) { game = g; opts[g] = o; }, finish, muteAt,
+  // Spielstand: Mitspieler, Punkte, Zeit und der letzte Kontrollpunkt. Bröselboden und Farbalarm beginnen die laufende Runde neu.
+  const running = () => state !== 'lobby' && state !== 'end';
+  function save() {
+    if (G().id === 'build' && F.dirty) saveIsle();
+    return { game, opt: opts[game], round, rounds, t: state === 'play' ? t : F.t0 || 0, left, end: F.end, pl: pl.map(p => ({ on: p.on, bot: p.bot, kind: p.kind, hat: p.hat, cup: p.cup, pts: p.pts, score: p.score, fin: p.fin, tool: p.tool, wi: p.c ? p.c.spawn.wi || 0 : 0, sp: p.c && { ...p.c.spawn }, at: p.c && { x: p.c.x, y: p.c.y, z: p.c.z, face: p.c.face } })) };
+  }
+  function load(o) {
+    game = o.game; opts[game] = o.opt; round = o.round; rounds = o.rounds; pl.forEach((p, i) => { const q = o.pl[i]; for (const k of ['on', 'bot', 'kind', 'hat', 'cup', 'pts', 'tool']) p[k] = q[k]; }); layout(); begin(); const id = G().id; if (id === 'crumble' || id === 'color') return;
+    F.t0 = o.t; if (id === 'stars') left = o.left; if (id === 'course' && o.end) F.end = o.end;
+    pl.forEach((p, i) => { const q = o.pl[i], c = p.c; if (!c) return; p.score = q.score; p.fin = q.fin; if (id === 'course') c.spawn = q.sp; else if (id === 'build' && q.at.y > view.seaY) { const s = c.spawn; c.spawn = { ...q.at, y: q.at.y + 0.05 }; c.respawn(); c.spawn = s; } if (id === 'course') { c.respawn(); c.wi = q.wi; p.cam.yaw = camYaw(p); } c.inv = 0; p.cam.x = p.cam.z = undefined; p.cam.y = c.y; camera(p, 1); });
+  }
+  lobbyWorld(); resize(); if (saved) load(saved); Snd.start();
+  return { running, save, resize, down, move, up, draw, tick, view, pl, start, get state() { return state; }, get w() { return w; }, get F() { return F; }, pick(g, o) { game = g; opts[g] = o; }, finish, muteAt,
     update() { const n = performance.now(), d = (n - prev) / 1000; prev = n; perf(d); tick(Math.min(0.066, d)); }, destroy() { if (dead) return; if (state !== 'lobby' && G().id === 'build') saveIsle(); dead = true; Snd.stop(); view.dispose(); cv.remove(); } };
 }
 window.Purzelwelt = { create };

@@ -12,6 +12,7 @@ export function create(host){
  const el=(c,p,h='')=>{const e=document.createElement('div');e.className=c;e.innerHTML=h;p.append(e);return e};
  const root=el('a3',document.body),ro=el('ro',root),gl=document.createElement('canvas');gl.className='gl';ro.append(gl);
  let sc;try{sc=new Scene3D(gl)}catch(e){root.remove();st.remove();throw e}
+ if(host.neu)store.set({bank:0,ss:0,pocket:POCKET,taken:POCKET}); // Neustart: frisches Spielgeld, Rekord bleibt
  const sv=store.get();if(sv.q>=0&&sv.q<QUAL.length)sc.q=sv.q;if(sv.snd===false)Snd.on=false;
  let seat=host.seat||0,lw=1,lh=1,port=false,mode='seat',dead=false,pocket=sv.pocket??POCKET,taken=sv.taken??POCKET,best=sv.best||0,log=[],msg='',msgT=0,sigH='',sigW='',pend=0,pendS=false,hop=0,saveT=0;
  const say=(t,s=2.2)=>{msg=t;msgT=s};const note=t=>{log.unshift(t);log.length=Math.min(log.length,5);sigW=''};
@@ -25,6 +26,8 @@ export function create(host){
  // Angefangenes Guthaben bleibt nach dem Ausschalten erhalten
  G.bank=sv.bank|0;G.ss=Math.min(110,sv.ss|0);sc.ssPos=G.ss;
  const save=()=>{store.set({bank:G.bank,ss:G.ss,pocket,taken});sigW=''};
+ // Beim Schließen läuft das angefangene Spiel ohne Bild und Ton zu Ende, damit kein Einsatz verloren geht
+ const settle=()=>{G.auto=G.rAuto=G.wantStart=false;G.emit=(n,p)=>{if(n==='payout')pocket+=p;if(n==='ss'&&G.ss>best){best=G.ss;store.set({best})}};for(let i=0;i<4000&&G.phase!=='idle';i++){if(G.phase==='risk')G.take();G.update(.05)}};
  const wa=el('pn',ro),hp=el('pn',ro);
  function layout(){const W=innerWidth,H=innerHeight;port=(seat%2?H/W:W/H)<1.15;lw=seat%2?H:W;lh=seat%2?W:H;const a=[0,90,180,-90][seat];ro.style.cssText=`width:${lw}px;height:${lh}px;transform:translate(-50%,-50%) rotate(${a}deg)`;const u=Math.min(lw,lh),vis=mode==='play'?'visible':'hidden';
   if(port){const h=Math.max(lh*.13,lh-lw*1.5);const k=Math.min(h,lh*.2);sc.size(lw,lh,k/lh,.01);const f=Math.min(k*.105,lw*.0215);hp.style.cssText=`left:${u*.02}px;bottom:${u*.015}px;width:${lw*.44}px;height:${k-u*.03}px;font-size:${f}px;visibility:${vis}`;wa.style.cssText=`right:${u*.02}px;bottom:${u*.015}px;width:${lw*.5}px;height:${k-u*.03}px;font-size:${f}px;visibility:${vis}`}
@@ -71,6 +74,7 @@ export function create(host){
   update(){const now=performance.now(),dt=(now-last)/1000;perf(dt);last=now;this.tick(Math.min(.05,dt))},
   tick(dt){if(mode==='play')G.update(dt);else G.t+=dt;if(msgT>0)msgT-=dt;const n=G.d.filter(d=>d.mode!=='stop').length;if(n!==mot){mot=n;Snd.motor(n)}lights(dt);sc.update(dt,{discs:G.d,t:G.t,bank:G.bank,ss:G.ss,glow,down,clink});if(mode==='play')panels()},
   draw(){sc.render()},
-  destroy(){if(dead)return;dead=true;if(G.phase==='risk')G.take();save();removeEventListener('keydown',kd);removeEventListener('keyup',ku);Snd.stop();sc.dispose();root.remove();st.remove()}};
- layout();return api}
+  running:()=>mode==='play',save:()=>({seat}),
+  destroy(){if(dead)return;dead=true;settle();save();removeEventListener('keydown',kd);removeEventListener('keyup',ku);Snd.stop();sc.dispose();root.remove();st.remove()}};
+ layout();if(host.saved)api.setSeat(host.saved.seat);return api}
 window.Automat3D={create};
