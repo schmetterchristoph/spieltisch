@@ -76,7 +76,12 @@ window.APP=(()=>{let ev=null;const box=document.getElementById('ins');
   else help('<h2>App installieren</h2><p>In der claude.ai-Vorschau geht das nicht.</p><p>Öffne auf dem Spieltisch-PC in Edge oder Chrome die Adresse <b>https://schmetterchristoph.github.io/spieltisch/</b>. Dann leuchtet hier oben links der Knopf gelb.</p>')}
  // Start über Spieltisch.exe (?exe=1): beim ersten Antippen echtes Seiten-Vollbild, das der Viereck-Knopf oben rechts auch wieder beenden kann.
  if(/[?&]exe=1/.test(location.search)){let done=false;const go=()=>{if(done||document.fullscreenElement)return;done=true;try{document.documentElement.requestFullscreen().catch(()=>{done=false})}catch(x){}};addEventListener('pointerup',go,true);addEventListener('keydown',go,true)}
- return{install,isApp,ready:()=>!!ev}})();
+ // Update-Knopf (↻ oben links im Menü): neueste Version von der Internetadresse holen und neu laden.
+ async function update(){help('<h2>Update</h2><p>Die neueste Version wird geladen …</p>');
+  try{if(!navigator.onLine)throw 0;const r=await fetch(location.pathname,{cache:'reload'});if(!r.ok)throw 0}
+  catch(x){help('<h2>Update</h2><p>Gerade keine Internetverbindung. Der Spieltisch läuft mit der bisherigen Version weiter.</p>');return}
+  location.reload()}
+ return{install,update,isApp,ready:()=>!!ev}})();
 </script>
 
 <script>
@@ -222,13 +227,13 @@ function Menu(){let tiles=[],rb=[],fs=null,ib=null,pb=[],mt=[],lk=null,lkT=null,
   VG=PAR.visible();const gw=tw*4+gap*3,pages=Math.max(1,Math.ceil(VG.length/8));menuPage=Math.max(0,Math.min(menuPage,pages-1));
   pb=pages>1?[{x:-lw*.3,y:lh*.44,w:lw*.2,h:lh*.075,a:0,d:-1,label:'◀ Zurück'},{x:lw*.3,y:lh*.44,w:lw*.2,h:lh*.075,a:0,d:1,label:'Weiter ▶'}]:[];
   tiles=VG.slice(menuPage*8,menuPage*8+8).map((g,i)=>({g,x:-gw/2+(i%4)*(tw+gap),y:-lh*.19+Math.floor(i/4)*(th+gap),w:tw,h:th}));mt=musicTiles(lw,lh,gw);
-  const r=U()*.036;rb=[[W/2,H-r*1.5],[r*1.5,H/2],[W/2,r*1.5],[W-r*1.5,H/2]].map(([x,y],i)=>({x,y,r,i}));fs={x:W-r*1.6,y:r*1.6,r:r*.85};ib=null;lk={x:r*1.4,y:H-r*1.4,r:r*.8};return{lw,lh,pages}}
+  const r=U()*.036;rb=[[W/2,H-r*1.5],[r*1.5,H/2],[W/2,r*1.5],[W-r*1.5,H/2]].map(([x,y],i)=>({x,y,r,i}));fs={x:W-r*1.6,y:r*1.6,r:r*.85};ib={x:r*1.2,y:r*1.2,r:r*.6};lk={x:r*1.4,y:H-r*1.4,r:r*.8};return{lw,lh,pages}}
  function local(p){const a=SEAT_ANG[menuRot],dx=p.x-W/2,dy=p.y-H/2,c=Math.cos(a),s=Math.sin(a);return{x:dx*c+dy*s,y:-dx*s+dy*c}}
  return{
   up(p){if(p.id===lkId){lkId=null;lkT=null}},
   down(p){lay();if(Math.hypot(p.x-lk.x,p.y-lk.y)<lk.r*1.6){lkId=p.id;lkT=performance.now();return}
    for(const b of rb)if(Math.hypot(p.x-b.x,p.y-b.y)<b.r*1.4){menuRot=b.i;beep(600,.05);return}
-   if(ib&&p.x>ib.x-8&&p.x<ib.x+ib.w+8&&p.y>ib.y-8&&p.y<ib.y+ib.h+8){beep(700,.06);APP.install();return}
+   if(ib&&Math.hypot(p.x-ib.x,p.y-ib.y)<ib.r*1.6){beep(700,.06);APP.update();return}
    if(Math.hypot(p.x-fs.x,p.y-fs.y)<fs.r*1.5){try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()}catch(e){}return}
    const q=local(p);for(const t of mt)if(q.x>t.x&&q.x<t.x+t.w&&q.y>t.y&&q.y<t.y+t.h){beep(700,.06);MUS.show(t.k);return}
    for(const b of pb)if(btnHit(b,q)){const np=menuPage+b.d;if(np>=0&&np*8<VG.length){menuPage=np;beep(600,.05)}else beep(200,.05);return}
@@ -250,7 +255,7 @@ function Menu(){let tiles=[],rb=[],fs=null,ib=null,pb=[],mt=[],lk=null,lkT=null,
     ctx.save();ctx.globalAlpha=lkT?1:.4;ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();ctx.arc(lk.x,lk.y,lk.r,0,7);ctx.fill();const s=lk.r*.42;ctx.strokeStyle=ctx.fillStyle='#fff';ctx.lineWidth=lk.r*.11;
     ctx.beginPath();ctx.arc(lk.x,lk.y-s*.35,s*.55,Math.PI,0);ctx.stroke();rr(lk.x-s*.85,lk.y-s*.35,s*1.7,s*1.25,s*.2);ctx.fill();
     if(pr>0){ctx.strokeStyle=COL[2];ctx.lineWidth=lk.r*.18;ctx.beginPath();ctx.arc(lk.x,lk.y,lk.r*1.12,-Math.PI/2,-Math.PI/2+pr*Math.PI*2);ctx.stroke()}ctx.restore()}
-   if(ib){ctx.save();ctx.fillStyle=APP.ready()?'#ffc928':'rgba(255,255,255,.18)';rr(ib.x,ib.y,ib.w,ib.h,ib.h*.5);ctx.fill();txt('⬇ Installieren',ib.x+ib.w/2,ib.y+ib.h*.53,ib.h*.4,APP.ready()?'#14202a':'#fff');ctx.restore()}}}}
+   if(ib){ctx.save();ctx.fillStyle='rgba(255,255,255,.14)';ctx.beginPath();ctx.arc(ib.x,ib.y,ib.r,0,7);ctx.fill();txt('↻',ib.x,ib.y+ib.r*.06,ib.r*1.15,'rgba(255,255,255,.7)');ctx.restore()}}}}
 
 // ---------- Musik: Spotify (Connect) + Sonos ----------
 // Steuert Spotify über die Web-API (Premium). Sonos-Lautsprecher erscheinen dort als Spotify-Connect-Geräte.
