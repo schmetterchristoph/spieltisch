@@ -175,7 +175,8 @@ const GAMES=[
  {n:'Schreibschule',c:'#2563eb',p:'1 bis 4 · Klasse 1 bis 4',ic:'write',s:()=>Writing},{n:'Stadtbaron',c:'#166534',p:'2 bis 4 Spieler',ic:'city',s:()=>CityBaron},
  {n:'Flinkis Abenteuer',c:'#ea580c',p:'1 bis 2 Spieler · Jump & Run',ic:'jr',s:()=>JumpRun},{n:'Turbo-Tal 3D',c:'#0369a1',p:'1 bis 2 Spieler · 3D-Rennen',ic:'r3d',s:()=>Race3D},
  {n:'Schnecken-Schlacht',c:'#4d7c0f',p:'2 bis 4 Teams',ic:'snail',s:()=>SnailWar},
- {n:'Kneipen-Automat Trio',c:'#8f1410',p:'1 Spieler · nur Spielgeld · ab 18',ic:'slot',s:()=>Automat}];
+ {n:'Roulette 3D',c:'#0b5a36',p:'1 bis 4 Spieler · 18+',ic:'roul',s:()=>Roulette},
+ {n:'Kneipen-Automat Trio',c:'#8f1410',p:'1 Spieler · nur Spielgeld · 18+',ic:'slot',s:()=>Automat}];
 
 function icon(ic,x,y,s){ctx.save();
  if(ic==='c4'){ctx.fillStyle='#1d4ed8';rr(x-s,y-s,s*2,s*2,s*.25);ctx.fill();for(let i=0;i<3;i++)for(let j=0;j<3;j++){ctx.beginPath();ctx.arc(x+(i-1)*s*.62,y+(j-1)*s*.62,s*.25,0,7);ctx.fillStyle=(i+j)%2?COL[2]:(j===2||i===0)?COL[0]:'#0b1f3a';ctx.fill()}}
@@ -223,6 +224,14 @@ function icon(ic,x,y,s){ctx.save();
  else if(ICON2[ic])ICON2[ic](x,y,s);
  ctx.restore()}
 
+// Weihnachtsgruß im Menü: erscheint jedes Jahr vom 24. bis 26. Dezember von selbst (zum Testen: ?weihnachten=1).
+const XMAS=()=>{const d=new Date();return d.getMonth()===11&&d.getDate()>=24&&d.getDate()<=26||/[?&]weihnachten=1/.test(location.search)};
+function xmasSnow(lw,lh){const t=performance.now()/1000;ctx.save();ctx.fillStyle='#fff';for(let i=0;i<70;i++){const f=(i*.6180339)%1,v=.025+.045*((i*.37)%1),r=lh*(.0025+.0045*((i*.73)%1));
+ ctx.globalAlpha=.35+.45*((i*.29)%1);ctx.beginPath();ctx.arc((f-.5)*lw+Math.sin(t*.6+i)*lw*.012,(((i*.4142)%1+t*v)%1.04-.52)*lh,r,0,7);ctx.fill()}ctx.restore()}
+function xmasTitle(lw,lh){const z=Math.min(lh*.098,lw*.08),y=-lh*.287,t=performance.now()/1000;ctx.save();ctx.shadowColor='rgba(255,200,40,.55)';ctx.shadowBlur=z*.35*DPR;txt('Frohe Weihnachten',0,y,z,'#ffe08a');ctx.restore();
+ ctx.font=`800 ${z}px ${FONT}`;const w=ctx.measureText('Frohe Weihnachten').width/2+z*.75;
+ for(const k of[-1,1]){ctx.save();ctx.translate(k*w,y);ctx.rotate(Math.sin(t*1.2+k)*.12);ctx.fillStyle='#ffc928';ctx.beginPath();for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,q=z*(i%2?.19:.44)*(1+.06*Math.sin(t*3+k));ctx.lineTo(Math.cos(a)*q,Math.sin(a)*q)}ctx.closePath();ctx.fill();ctx.restore()}}
+
 function Menu(){let tiles=[],rb=[],fs=null,ib=null,pb=[],mt=[],lk=null,lkT=null,lkId=null,VG=PAR.visible();
  function lay(){const side=menuRot%2===1,lw=side?H:W,lh=side?W:H,gap=lw*.022;let tw=(lw*.84-gap*3)/4,th=tw*.92;if(th*2+gap>lh*.58){th=(lh*.58-gap)/2;tw=th/.92}
   VG=PAR.visible();const gw=tw*4+gap*3,pages=Math.max(1,Math.ceil(VG.length/8));menuPage=Math.max(0,Math.min(menuPage,pages-1));
@@ -239,8 +248,8 @@ function Menu(){let tiles=[],rb=[],fs=null,ib=null,pb=[],mt=[],lk=null,lkT=null,
    const q=local(p);for(const t of mt)if(q.x>t.x&&q.x<t.x+t.w&&q.y>t.y&&q.y<t.y+t.h){beep(700,.06);MUS.show(t.k);return}
    for(const b of pb)if(btnHit(b,q)){const np=menuPage+b.d;if(np>=0&&np*8<VG.length){menuPage=np;beep(600,.05)}else beep(200,.05);return}
    for(const t of tiles)if(q.x>t.x&&q.x<t.x+t.w&&q.y>t.y&&q.y<t.y+t.h){if(t.g.soon){beep(200,.08);return}beep(700,.06);beep(1050,.12);go(t.g.s());return}},
-  draw(){bg('#14504f','#071d21');const{lw,lh,pages}=lay();ctx.save();ctx.translate(W/2,H/2);ctx.rotate(SEAT_ANG[menuRot]);
-   txt('Spieltisch',0,-lh*.36,Math.min(lh*.1,lw*.07),'#fff');txt((pages>1?`Seite ${menuPage+1} von ${pages}  ·  `:'')+'Tippe auf ein Spiel  ·  Beenden: Haus-Knopf in einer Ecke 1 Sekunde halten',0,-lh*.27,Math.min(lh*.032,lw*.02),'rgba(255,255,255,.7)',0,600);
+  draw(){const xm=XMAS();bg(xm?'#a3202c':'#14504f',xm?'#3a0710':'#071d21');const{lw,lh,pages}=lay();ctx.save();ctx.translate(W/2,H/2);ctx.rotate(SEAT_ANG[menuRot]);
+   if(xm){xmasSnow(lw,lh);xmasTitle(lw,lh)}else txt('Spieltisch',0,-lh*.36,Math.min(lh*.1,lw*.07),'#fff');txt((pages>1?`Seite ${menuPage+1} von ${pages}  ·  `:'')+'Tippe auf ein Spiel  ·  Beenden: Haus-Knopf in einer Ecke 1 Sekunde halten',0,xm?-lh*.215:-lh*.27,Math.min(lh*(xm?.026:.032),lw*.02),'rgba(255,255,255,.7)',0,600);
    for(const t of tiles){ctx.save();if(t.g.soon)ctx.globalAlpha=.35;ctx.fillStyle='rgba(0,0,0,.35)';rr(t.x,t.y+t.h*.04,t.w,t.h,t.h*.1);ctx.fill();ctx.fillStyle=t.g.c;rr(t.x,t.y,t.w,t.h,t.h*.1);ctx.fill();
     const g=ctx.createLinearGradient(0,t.y,0,t.y+t.h);g.addColorStop(0,'rgba(255,255,255,.22)');g.addColorStop(.5,'rgba(255,255,255,0)');ctx.fillStyle=g;rr(t.x,t.y,t.w,t.h,t.h*.1);ctx.fill();
     if(t.g.ic)icon(t.g.ic,t.x+t.w/2,t.y+t.h*.4,t.h*.2);else txt('bald',t.x+t.w/2,t.y+t.h*.4,t.h*.12,'rgba(255,255,255,.9)');
@@ -434,7 +443,7 @@ const PAR=(()=>{
   <div class="grid">${on.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Noch kein Spiel. Unten mit <b>+</b> hinzufügen.</p>'}</div>
   <h3>Nicht im Menü (${off.length}) <small>· mit <b class="pl">+</b> hinzufügen</small></h3>
   <div class="grid">${off.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Alle Spiele sind im Menü.</p>'}</div>
-  <div class="bar" style="margin-top:auto"><button data-a="all">Alle hinzufügen</button><button data-a="none">Alle entfernen</button><button data-a="pin">PIN ändern (jetzt: ${esc(cfg.pin)})</button><button data-a="music">♪ Musik einrichten</button><span style="flex:1"></span><button data-a="close" style="background:#ffc928;color:#14202a">✓ Fertig</button></div>`}
+  <div class="bar" style="margin-top:auto"><button data-a="all">Alle hinzufügen</button><button data-a="none">Alle entfernen</button><button data-a="pin">PIN ändern (jetzt: ${esc(cfg.pin)})</button>${MUSIK_AN?'<button data-a="music">♪ Musik einrichten</button>':''}<span style="flex:1"></span><button data-a="close" style="background:#ffc928;color:#14202a">✓ Fertig</button></div>`}
  function render(){if(!view)return;const keepScroll=(el.querySelector('.main')||{}).scrollTop||0;
   el.innerHTML=`<div class="bx"><header><h2>🔒 Eltern-Bereich</h2><button data-a="close">✕ Schließen</button></header><div class="main">${view==='pin'||view==='newpin'?vPin():vList()}</div></div>`;
   place();const m=el.querySelector('.main');if(m&&view==='list')m.scrollTop=keepScroll}
@@ -461,7 +470,9 @@ const PAR=(()=>{
  return{show,hide,get open(){return !!view},visible:()=>GAMES.filter(g=>!isOff(g))};
 })();
 
-function musicTiles(lw,lh,gw){const w=Math.min(gw*.23,lw*.2),h=Math.min(lh*.12,w*.42),y=-lh*.465;return[{k:'spotify',x:-gw/2,y,w,h},{k:'sonos',x:gw/2-w,y,w,h}]}
+// Musik (Spotify/Sonos) vorerst ausgeblendet. Zum Wiedereinschalten auf true setzen.
+const MUSIK_AN=false;
+function musicTiles(lw,lh,gw){if(!MUSIK_AN)return[];const w=Math.min(gw*.23,lw*.2),h=Math.min(lh*.12,w*.42),y=-lh*.465;return[{k:'spotify',x:-gw/2,y,w,h},{k:'sonos',x:gw/2-w,y,w,h}]}
 function drawMusicTile(t){const sp=t.k==='spotify',S=MUS.state;ctx.save();ctx.fillStyle='rgba(0,0,0,.35)';rr(t.x,t.y+t.h*.05,t.w,t.h,t.h*.22);ctx.fill();ctx.fillStyle=sp?'#1db954':'#141414';rr(t.x,t.y,t.w,t.h,t.h*.22);ctx.fill();
  if(!sp){ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=t.h*.03;rr(t.x,t.y,t.w,t.h,t.h*.22);ctx.stroke()}
  const s=t.h*.26,cx=t.x+t.h*.5,cy=t.y+t.h*.5,ink=sp?'#06200f':'#fff';ctx.fillStyle=ink;ctx.strokeStyle=ink;ctx.lineCap='round';
@@ -3286,6 +3297,16 @@ function Kirmes(){let g=null,err=false,dead=false,btns=[];
   draw(){if(!g){bg('#45146e','#0b0628');const a=SEAT_ANG[menuRot];txt(err||'Die Kirmes wird aufgebaut …',W/2,H/2,U()*(err?.032:.05),'#ffd23a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
    ctx.clearRect(0,0,W,H);g.draw();if(!g.needSeat())return;
    for(let s=0;s<4;s++){const q=seatPos(s,U()*.09);btns[s]={x:q.x,y:q.y,a:q.a,w:U()*.36,h:U()*.1,label:'Hier spielen',col:'#ffd23a',tc:'#2a0838'};drawBtn(btns[s]);const t=seatPos(s,U()*.175);txt(s%2?'Schmale Seite: wie am echten Flipper':'Wo stehst du?',t.x,t.y,U()*.024,'#fff',t.a,700,true)}}}}
+
+// ---------- Roulette 3D (eigene Datei roulette/roulette3d.js, Quellcode in roulette/src) ----------
+ICON2.roul=(x,y,s)=>{ctx.fillStyle='#6d2c14';ctx.beginPath();ctx.arc(x,y,s,0,7);ctx.fill();ctx.strokeStyle='#e6c266';ctx.lineWidth=s*.07;ctx.stroke();for(let i=0;i<18;i++){const a=i*Math.PI/9;ctx.fillStyle=i===0?'#0c7a43':i%2?'#b3131f':'#15130f';ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,s*.82,a,a+Math.PI/9+.01);ctx.fill()}
+ ctx.fillStyle='#7a3416';ctx.beginPath();ctx.arc(x,y,s*.46,0,7);ctx.fill();ctx.strokeStyle='#e6c266';ctx.lineWidth=s*.05;ctx.stroke();ctx.lineWidth=s*.09;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-s*.28,y);ctx.lineTo(x+s*.28,y);ctx.moveTo(x,y-s*.28);ctx.lineTo(x,y+s*.28);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+s*.5,y-s*.4,s*.12,0,7);ctx.fill()};
+function Roulette(){let g=null,err='',dead=false;
+ const mk=()=>{if(dead)return;try{g=window.Roulette3D.create({ctx,seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Roulette3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='roulette/roulette3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Roulette konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+  resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
+  draw(){if(g){g.draw();return}bg('#0b5a36','#03150c');const a=SEAT_ANG[menuRot];txt(err||'Der Tisch wird gedeckt …',W/2,H/2,U()*(err?.032:.05),'#ffe28a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
 
 // ---------- Kneipen-Automat Trio (eigene Datei automat/automat3d.js, Quellcode in automat/src) ----------
 Object.assign(ICON2,{slot(x,y,s){ctx.fillStyle='#c8ccd2';rr(x-s*1.0,y-s*1.05,s*2,s*2.1,s*.14);ctx.fill();ctx.fillStyle='#c0160f';ctx.fillRect(x-s*.88,y-s*.92,s*1.76,s*1.45);
