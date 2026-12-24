@@ -60,6 +60,7 @@ export function create(host){
   update(){const now=performance.now(),dt=Math.min(.05,(now-last)/1000);perf((now-last)/1000);last=now;this.tick(dt)},
   tick(dt){G.update(dt);D.update(dt);sc.update(dt,G.view());const lb=mode==='play'&&!!G.laneBall();la.style.visibility=lb?'visible':'hidden';if(lb)la.style.setProperty('--k',G.pull*360+'deg');bl.style.visibility=br.style.visibility=mode==='play'?'visible':'hidden';side()},
   draw(){sc.render();if(D.render(d=>G.dmdBase(d))){dx.globalCompositeOperation='copy';dx.imageSmoothingEnabled=false;dx.drawImage(D.small,0,0,dm.width,dm.height);dx.globalCompositeOperation='destination-in';dx.drawImage(mask,0,0)}},
+  running:()=>!!G.snap(),save(){const o=G.snap();return o&&{...o,seat,table:TABLE.id}},
   destroy(){if(dead)return;dead=true;removeEventListener('keydown',kd);removeEventListener('keyup',ku);Snd.stop();sc.dispose();root.remove();st.remove()}};
- mu.style.opacity=Snd.musicOn?1:.4;wire();layout();return api}
+ mu.style.opacity=Snd.musicOn?1:.4;wire();layout();const o=host.saved;if(o){if(o.table!==TABLE.id)load(o.table);seat=o.seat;mode='play';Snd.start();layout();G.resume(o)}return api}
 window.Flipper3D={create};

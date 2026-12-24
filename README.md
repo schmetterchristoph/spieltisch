@@ -26,3 +26,9 @@ Nach jeder Änderung `automat3d.js?v=…` in `Spieltisch.html` und `sw.js` erhö
 
 Eigene 3D-Klötzchenwelt für 1 bis 4 Kinder mit fünf Spielen: Hindernislauf (3 Strecken), Sternenjagd, Bröselboden, Farbalarm und Bauinsel (3 Speicherplätze im Browser). Jedes Kind bekommt ein eigenes, zu ihm gedrehtes Bild. Liegt in `purzelwelt/purzelwelt.js` und wird erst beim Antippen geladen. Quellcode in `purzelwelt/src` (`worlds.js` Strecken und Inseln, `physics.js`, `bots.js` Computer-Gegner, `figures.js` Figuren und Hüte, `view.js` 3D-Bild, `main.js` Ablauf und Bedienung, `audio.js` Töne), Bauen mit `cd purzelwelt && npm install && npm run build`. `npm test` prüft, dass jede Strecke schaffbar ist.
 Nach jeder Änderung `purzelwelt.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Name, Figuren, Welten, Töne und Musik sind eigene Entwürfe.
+
+## Spielstände und Neustart
+
+Jedes Spiel wird beim Verlassen, beim Schließen des Fensters und zwischendurch alle paar Sekunden im Browser gespeichert (localStorage `spieltisch.stand.<Spiel>`) und beim nächsten Öffnen fortgesetzt. Der Knopf ↻ neben dem Haus startet neu, wenn man ihn 7 Sekunden hält.
+
+Ein neues Spiel in `Spieltisch.html` braucht dafür eine Zeile `const keep={…}`: `on()` sagt, ob gerade eine Partie läuft, `get()` liefert alle Zustandsvariablen, `set(o)` setzt sie zurück. Optional: `rt:1` für Echtzeitspiele (nach dem Laden erst ▶ antippen), `px:1` wenn Positionen in Pixeln gespeichert sind, `v:1` wenn ↻ über statt neben dem Haus sitzen soll, `L` für die Spielerauswahl. Ändern sich `get` oder `set`, werden alte Stände dieses Spiels automatisch verworfen.

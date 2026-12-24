@@ -95,7 +95,13 @@ const FONT='"Segoe UI","Arial Rounded MT Bold",Arial,sans-serif';
 const U=()=>Math.min(W,H);
 const PULL=()=>U()*.12; // so weit muss man ziehen für volle Kraft (kurz, damit es auch am Tischrand klappt)
 
-function resize(){W=innerWidth;H=innerHeight;DPR=Math.min(devicePixelRatio||1,(scene&&scene.dpr)||1.5);cv.width=Math.round(W*DPR);cv.height=Math.round(H*DPR);if(scene&&scene.resize)scene.resize()}
+// FIX: Ein geladener Spielstand stammt aus einem anders großen Fenster. Dann bleibt seine Größe bis Spielende und das Bild wird passend skaliert.
+let FIX=null;
+function resize(){const w=innerWidth,h=innerHeight;DPR=Math.min(devicePixelRatio||1,(scene&&scene.dpr)||1.5);cv.width=Math.round(w*DPR);cv.height=Math.round(h*DPR);
+ if(!FIX&&(w!==W||h!==H)&&scene&&scene.keep&&scene.keep.px&&STAND.can())FIX={W,H}; // mitten im Spiel: Positionen nicht durcheinanderbringen
+ if(FIX){W=FIX.W;H=FIX.H;FIX.k=Math.min(w/W,h/H);FIX.x=(w-W*FIX.k)/2;FIX.y=(h-H*FIX.k)/2;return}
+ W=w;H=h;if(scene&&scene.resize)scene.resize()}
+const evXY=e=>FIX?[(e.clientX-FIX.x)/FIX.k,(e.clientY-FIX.y)/FIX.k]:[e.clientX,e.clientY];
 addEventListener('resize',resize);
 
 // ---------- Ton ----------
@@ -117,22 +123,69 @@ function drawBtn(b){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(b.a);ctx.fillSt
 
 // ---------- Eingabe (Multitouch) ----------
 const ptrs=new Map(),holds=new Map();
-function homeBtns(){if(!scene||!scene.home)return[];const r=U()*.042,m=r*1.35,all=[[m,m],[W-m,m],[m,H-m],[W-m,H-m]];return(scene.corners?scene.corners().map(i=>all[i]):all).map(([x,y])=>({x,y,r}))}
-cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}const p={id:e.pointerId,x:e.clientX,y:e.clientY};ptrs.set(p.id,p);
+function homeBtns(){if(!scene||!scene.home)return[];const r=U()*.042,m=r*1.35,all=[[m,m],[W-m,m],[m,H-m],[W-m,H-m]],ix=scene.corners?scene.corners():[0,1,2,3],out=ix.map(i=>({x:all[i][0],y:all[i][1],r}));
+ // Neustart-Knopf neben dem Haus (keep.v: darüber/darunter, keep.nc: Ecken ohne Platz)
+ if(STAND.can()){const k=scene.keep,d=r*2.15;for(const i of ix)if(!(k.nc||[]).includes(i))out.push({x:all[i][0]+(k.v?0:i%2?-d:d),y:all[i][1]+(k.v?i>1?-d:d:0),r:r*.86,neu:1,i})}return out}
+cv.addEventListener('pointerdown',e=>{e.preventDefault();try{cv.setPointerCapture(e.pointerId)}catch(_){}const[x,y]=evXY(e),p={id:e.pointerId,x,y};ptrs.set(p.id,p);
  for(const b of homeBtns())if(Math.hypot(p.x-b.x,p.y-b.y)<b.r*1.3){holds.set(p.id,{b,t:performance.now()});return}
+ if(STAND.paused){STAND.tap(p);return}
  scene.down&&scene.down(p)});
-cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;p.x=e.clientX;p.y=e.clientY;if(!holds.has(p.id))scene.move&&scene.move(p)});
-const pend=e=>{const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(p.id);if(holds.delete(p.id))return;scene.up&&scene.up(p)};
+cv.addEventListener('pointermove',e=>{const p=ptrs.get(e.pointerId);if(!p)return;[p.x,p.y]=evXY(e);if(!holds.has(p.id))scene.move&&scene.move(p)});
+const pend=e=>{const p=ptrs.get(e.pointerId);if(!p)return;ptrs.delete(p.id);const hd=holds.get(p.id);if(hd){holds.delete(p.id);if(hd.b.neu)STAND.hint(hd.b);return}scene.up&&scene.up(p)};
 cv.addEventListener('pointerup',pend);cv.addEventListener('pointercancel',pend);
 addEventListener('contextmenu',e=>e.preventDefault());
 addEventListener('keydown',e=>{if(e.key==='Escape')go(Menu)});
 
-function drawHome(){const now=performance.now();for(const b of homeBtns()){let prog=0;for(const h of holds.values())if(h.b.x===b.x&&h.b.y===b.y)prog=Math.max(prog,(now-h.t)/1000);
+function drawHome(){const now=performance.now();for(const b of homeBtns()){let prog=0;for(const h of holds.values())if(h.b.x===b.x&&h.b.y===b.y)prog=Math.max(prog,(now-h.t)/(b.neu?NEU_MS:1000));
  ctx.save();ctx.fillStyle='rgba(0,0,0,.5)';ctx.beginPath();ctx.arc(b.x,b.y,b.r,0,7);ctx.fill();const s=b.r*.45;ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=b.r*.11;ctx.lineJoin=ctx.lineCap='round';
- ctx.beginPath();ctx.moveTo(b.x-s*1.1,b.y-s*.05);ctx.lineTo(b.x,b.y-s*1.05);ctx.lineTo(b.x+s*1.1,b.y-s*.05);ctx.moveTo(b.x-s*.75,b.y-s*.3);ctx.lineTo(b.x-s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y-s*.3);ctx.stroke();
+ if(b.neu){ctx.beginPath();ctx.arc(b.x,b.y,s*.95,-.9,4.3);ctx.stroke();const q=s*.95,ax=b.x+Math.cos(-.9)*q,ay=b.y+Math.sin(-.9)*q;ctx.beginPath();ctx.moveTo(ax-s*.62,ay-s*.02);ctx.lineTo(ax+s*.06,ay+s*.06);ctx.lineTo(ax+s*.12,ay-s*.62);ctx.stroke()}else{
+ ctx.beginPath();ctx.moveTo(b.x-s*1.1,b.y-s*.05);ctx.lineTo(b.x,b.y-s*1.05);ctx.lineTo(b.x+s*1.1,b.y-s*.05);ctx.moveTo(b.x-s*.75,b.y-s*.3);ctx.lineTo(b.x-s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y-s*.3);ctx.stroke()}
  if(prog>0){ctx.strokeStyle=COL[2];ctx.lineWidth=b.r*.2;ctx.beginPath();ctx.arc(b.x,b.y,b.r*1.08,-Math.PI/2,-Math.PI/2+Math.min(prog,1)*Math.PI*2);ctx.stroke()}ctx.restore()}}
 
-function go(S){holds.clear();if(scene&&scene.exit)scene.exit();scene=S();resize();if(scene.init)scene.init()}
+function go(S,neu){holds.clear();STAND.save();if(scene&&scene.exit)scene.exit();scene=S();const o=STAND.open(S,neu);FIX=o&&scene.keep.px&&(o.W!==innerWidth||o.H!==innerHeight)?{W:o.W,H:o.H}:null;resize();if(scene.init)scene.init();if(o)STAND.put(o)}
+
+// ---------- Spielstände: beim Schließen sichern, beim Öffnen weiterspielen ----------
+// Jedes Spiel nennt in „keep“ seine Zustandswerte: on() = läuft gerade ein Spiel, get()/set() = Werte lesen/zurückschreiben,
+// rt = läuft in Echtzeit (nach dem Laden erst auf ▶ tippen), px = Werte in Bildpunkten, L = Mitspieler-Auswahl.
+const NEU_MS=7000;
+const STAND=(()=>{const K='spieltisch.stand.';let S=null,key='',res=false,last='',next=0,off=false,paused=false,tip=null;
+ // Umwandeln in Text: Mehrfachverweise, Map, Set, Zahlenfelder und Bilder bleiben erhalten
+ function enc(v){const ids=new Map(),W=x=>{const t=typeof x;if(x===undefined||t==='function')return{$:'u'};if(t==='number'&&!Number.isFinite(x))return{$:'n',v:String(x)};if(x===null||t!=='object')return x;
+   if(ids.has(x))return{$:'r',i:ids.get(x)};ids.set(x,ids.size);
+   if(Array.isArray(x)){const a=[];for(let i=0;i<x.length;i++)a.push(i in x?W(x[i]):{$:'h'});return a}
+   if(x instanceof Map)return{$:'m',v:[...x].map(([a,b])=>[W(a),W(b)])};if(x instanceof Set)return{$:'s',v:[...x].map(W)};
+   if(ArrayBuffer.isView(x)){const a=[];for(let i=0;i<x.length;){let n=1;while(i+n<x.length&&x[i+n]===x[i])n++;a.push(x[i],n);i+=n}return{$:'t',c:x.constructor.name,n:x.length,v:a}}
+   if(x instanceof HTMLCanvasElement)return{$:'c',w:x.width,h:x.height,v:x._d||x.toDataURL('image/webp',.92)};
+   const o={};for(const k in x)o[k]=W(x[k]);return o};return W(v)}
+ function dec(v){const ids=[],R=x=>{if(x===null||typeof x!=='object')return x;
+   if(Array.isArray(x)){const a=[];ids.push(a);a.length=x.length;x.forEach((q,i)=>{if(!q||q.$!=='h')a[i]=R(q)});return a}
+   switch(x.$){case'u':return undefined;case'n':return Number(x.v);case'r':return ids[x.i];
+    case'm':{const m=new Map();ids.push(m);for(const[a,b]of x.v){const k=R(a);m.set(k,R(b))}return m}
+    case's':{const m=new Set();ids.push(m);for(const a of x.v)m.add(R(a));return m}
+    case't':{const a=new({Uint8Array,Int8Array,Int16Array,Uint16Array,Int32Array,Float32Array,Float64Array}[x.c])(x.n);ids.push(a);let i=0;for(let j=0;j<x.v.length;j+=2){a.fill(x.v[j],i,i+x.v[j+1]);i+=x.v[j+1]}return a}
+    case'c':{const c=document.createElement('canvas');ids.push(c);c.width=x.w;c.height=x.h;c._d=x.v;c._p=new Promise(ok=>{const im=new Image();im.onload=()=>{c.getContext('2d').drawImage(im,0,0);c._d=null;ok()};im.src=x.v});return c}}
+   const o={};ids.push(o);for(const k in x)o[k]=R(x[k]);return o};return R(v)}
+ // Passt die Werteliste nach einem Update nicht mehr, wird der alte Stand nicht geladen
+ const sig=k=>{let h=7;for(const c of String(k.get)+String(k.set))h=h*31+c.charCodeAt(0)|0;return h};
+ const live=()=>!!(scene&&scene.keep&&!off);
+ function del(){try{localStorage.removeItem(K+key)}catch(e){}last=''}
+ function save(){if(!live())return;const k=scene.keep;try{if(!k.on()){del();return}const t=JSON.stringify({g:sig(k),W,H,d:enc(k.get())});if(t!==last){localStorage.setItem(K+key,t);last=t}}catch(e){console.warn('Spielstand nicht gespeichert',e)}}
+ function open(F,neu){S=F;key=F.name;res=off=paused=false;last='';tip=null;next=performance.now()+4000;const k=scene.keep;if(!k)return null;if(neu){del();if(k.neu)k.neu();return null}
+  try{const t=localStorage.getItem(K+key);if(!t)return null;const o=JSON.parse(t);if(o.g!==sig(k)){del();return null}o.d=dec(o.d);return o}catch(e){del();return null}}
+ function put(o){res=true;try{scene.keep.set(o.d);paused=!!scene.keep.rt}catch(e){fail(e)}}
+ // Ein kaputter Spielstand darf den Tisch nie blockieren: verwerfen und frisch anfangen
+ function fail(e){if(!res)throw e;console.warn('Spielstand verworfen',e);off=true;del();go(S,true)}
+ function restart(){const L=scene.keep.L,j=L&&L.joined.slice(),F=S;del();off=true;go(F,true);const n=scene.keep.L;if(n&&j)n.joined=j;beep(520,.08);beep(780,.15)}
+ // Regelmäßig sichern, falls der Tisch einfach ausgeschaltet wird
+ function tick(now){if(FIX&&!scene.keep.on()){FIX=null;resize()}if(tip&&now>tip.t)tip=null;if(now<next||!live())return;if(ptrs.size&&now<next+15000)return;const a=performance.now();save();const d=performance.now()-a;next=now+Math.max(4000,d*300)}
+ addEventListener('pagehide',save);document.addEventListener('visibilitychange',()=>{if(document.hidden)save()});
+ const pillAt=(b,s)=>txt(s,b.i%2?W-U()*.36:U()*.36,b.i>1?H-U()*.17:U()*.17,U()*.03,'#fff',b.i>1?0:Math.PI,800,true);
+ function draw(now){for(const h of holds.values())if(h.b.neu)pillAt(h.b,`Neustart in ${Math.max(1,Math.ceil((NEU_MS-now+h.t)/1000))} …`);
+  if(tip&&![...holds.values()].some(h=>h.b.neu))pillAt(tip.b,`Neustart: Knopf ${NEU_MS/1000} Sekunden gedrückt halten`);
+  if(!paused)return;ctx.fillStyle='rgba(3,14,16,.55)';ctx.fillRect(0,0,W,H);const r=U()*.11;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(W/2,H/2,r,0,7);ctx.fill();ctx.fillStyle='#16a34a';ctx.beginPath();ctx.moveTo(W/2-r*.3,H/2-r*.42);ctx.lineTo(W/2+r*.45,H/2);ctx.lineTo(W/2-r*.3,H/2+r*.42);ctx.closePath();ctx.fill();
+  for(let s=0;s<4;s++){const a=SEAT_ANG[s],d=U()*.18;txt('Weiterspielen',W/2-Math.sin(a)*d,H/2+Math.cos(a)*d,U()*.036,'#fff',a,800,true)}}
+ return{save,open,put,fail,restart,tick,draw,can:()=>live()&&scene.keep.on(),get paused(){return paused},tap(p){if(Math.hypot(p.x-W/2,p.y-H/2)<U()*.23){paused=false;beep(520,.08);beep(780,.15)}},hint(b){tip={b,t:performance.now()+2500}}}})();
+function layerIn(l,c,img){if(!img)return;l._d=img._d;img._p.then(()=>{c.save();c.globalCompositeOperation='destination-over';c.drawImage(img,0,0,W,H);c.restore();l._d=null})}
 
 // ---------- Startmenü ----------
 const GAMES=[
@@ -491,7 +544,8 @@ function Connect4(){const R=7,C=6,P=[0,2];let g,turn,win,anim,starter=0,btns=[],
  const pc=i=>COL[P[i]];
  function reset(){g=Array.from({length:R},()=>Array(C).fill(-1));turn=starter;win=null;anim=null}
  function check(r,c){const v=g[r][c];for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){const line=[[r,c]];for(const s of[1,-1]){let a=r+dr*s,b=c+dc*s;while(a>=0&&a<R&&b>=0&&b<C&&g[a][b]===v){line.push([a,b]);a+=dr*s;b+=dc*s}}if(line.length>=4)return line}return null}
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({g,turn,win,anim,starter,t}),set(o){({g,turn,win,anim,starter,t}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const b of btns)if(btnHit(b,p)){starter=1-starter;reset();beep(660)}return}
    if(anim)return;const{cs,x0,y0}=geo(),r=Math.floor((p.y-y0)/cs);if(r<0||r>=R||p.x<x0-cs*2||p.x>x0+cs*(C+2))return;
    let c=C-1;while(c>=0&&g[r][c]!==-1)c--;if(c<0){beep(150,.08);return}anim={r,c,x:x0-cs*.6,v:cs*4};beep(520,.05)},
@@ -518,7 +572,8 @@ function Air(){const S=[1,3],GOALS=7;let f,pk,ms,sc,win,flash=0,last=0,btns=[];
  function reset(){geo();sc=[0,0];win=-1;flash=0;ms=[0,1].map(i=>{const x=i?f.x+f.w*.88:f.x+f.w*.12;return{x,y:H/2,tx:x,ty:H/2,vx:0,vy:0,own:null}});place(Math.random()<.5?0:1)}
  function clampM(i,x,y){const lo=i?W/2+f.mr:f.x+f.mr,hi=i?f.x+f.w-f.mr:W/2-f.mr;return[Math.max(lo,Math.min(hi,x)),Math.max(f.y+f.mr,Math.min(f.y+f.h-f.mr,y))]}
  function goal(i){sc[i]++;last=i;flash=1.3;beep(660,.12,'triangle');beep(990,.3,'triangle');if(sc[i]>=GOALS){win=i;beep(1180,.5,'triangle')}place(1-i)}
- return{home:1,init:reset,resize(){const o=f;geo();if(o&&pk){const sx=f.w/o.w,sy=f.h/o.h;pk.x=f.x+(pk.x-o.x)*sx;pk.y=f.y+(pk.y-o.y)*sy;ms.forEach(m=>{m.x=m.tx=f.x+(m.x-o.x)*sx;m.y=m.ty=f.y+(m.y-o.y)*sy})}},
+ const keep={rt:1,px:1,on:()=>win<0,get:()=>({f,pk,ms,sc,win,flash,last}),set(o){({f,pk,ms,sc,win,flash,last}=o);ms.forEach(m=>{m.own=null});}};
+ return{home:1,keep,init:reset,resize(){const o=f;geo();if(o&&pk){const sx=f.w/o.w,sy=f.h/o.h;pk.x=f.x+(pk.x-o.x)*sx;pk.y=f.y+(pk.y-o.y)*sy;ms.forEach(m=>{m.x=m.tx=f.x+(m.x-o.x)*sx;m.y=m.ty=f.y+(m.y-o.y)*sy})}},
   down(p){if(win>=0){for(const b of btns)if(btnHit(b,p)){reset();beep(660)}return}const i=p.x<W/2?0:1;ms[i].own=p.id;[ms[i].tx,ms[i].ty]=clampM(i,p.x,p.y)},
   move(p){ms.forEach((m,i)=>{if(m.own===p.id)[m.tx,m.ty]=clampM(i,p.x,p.y)})},
   up(p){ms.forEach(m=>{if(m.own===p.id)m.own=null})},
@@ -567,7 +622,8 @@ function Pong(){const LIVES=5;let joined=[0,0,0,0],state='join',lives=[0,0,0,0],
     if(act.length<=1){winner=act.length?act[0]:-1;state='join';ball=null;beep(880,.5,'triangle');return true}newBall();return true}}
   else if(out&&(fa?b+br>=line:b-br<=line)){ball[ed]=fa?line-br:line+br;ball[vk]*=-1;beep(260,.03,'sine',.05)}
   return false}
- return{home:1,init:geo,resize:geo,
+ const keep={rt:1,px:1,on:()=>state==='play',get:()=>({joined,state,lives,pos,ball,winner,serve,m,cor,L,th,br}),set(o){({joined,state,lives,pos,ball,winner,serve,m,cor,L,th,br}=o);}};
+ return{home:1,keep,init:geo,resize:geo,
   down(p){if(state==='join'){for(let s=0;s<4;s++)if(jb[s]&&btnHit(jb[s],p)){joined[s]=joined[s]?0:1;beep(joined[s]?700:300,.07);return}
     if(joined.filter(Boolean).length>=2&&Math.hypot(p.x-W/2,p.y-H/2)<U()*.11)start();return}
    const s=seatOf(p);if(s>=0&&alive(s)){own[s]=p.id;setPos(s,p)}},
@@ -617,7 +673,8 @@ function Balloons(){const L=Lobby(1),DUR=45;let state='join',bs=[],pts=[],score=
  function add(){const act=[0,1,2,3].filter(s=>L.joined[s]),gold=Math.random()<.06,s=act[Math.floor(Math.random()*act.length)],u=U(),r=u*(.045+Math.random()*.02),m=u*.16,a=Math.random()*Math.PI*2,sp=u*(.04+Math.random()*.08);
   bs.push({x:m+Math.random()*(W-2*m),y:m+Math.random()*(H-2*m),r,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,s,gold,age:0,life:5+Math.random()*3,ph:Math.random()*6})}
  function nearest(p){const d=[H-p.y,p.x,p.y,W-p.x];let b=-1;for(let s=0;s<4;s++)if(L.joined[s]&&(b<0||d[s]<d[b]))b=s;return b}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,bs,pts,score,time,spawn}),set(o){({joined:L.joined,state,bs,pts,score,time,spawn}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];bs=[];pts=[];time=DUR;spawn=0;res=null;state='play'}return}
    for(let i=bs.length-1;i>=0;i--){const b=bs[i];if(Math.hypot(p.x-b.x,p.y-b.y)<b.r*1.25){const s=b.gold?nearest(p):b.s;score[s]+=b.gold?3:1;
     for(let k=0;k<14;k++){const a=k/14*Math.PI*2,v=U()*(.2+Math.random()*.3);pts.push({x:b.x,y:b.y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,c:b.gold?'#fde047':COL[b.s],t:.6})}
@@ -642,7 +699,8 @@ function Memory(){const L=Lobby(1),PAL=['#ef4444','#3b82f6','#22c55e','#eab308',
  const geo=()=>{const m=U()*.13,cs=Math.min((W-2*m)/6,(H-2*m)/4);return{cs,x0:(W-cs*6)/2,y0:(H-cs*4)/2}};
  function start(){pl=[0,1,2,3].filter(s=>L.joined[s]);const ks=[];for(let k=0;k<12;k++)ks.push(k,k);for(let i=ks.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[ks[i],ks[j]]=[ks[j],ks[i]]}
   cards=ks.map(k=>({k,up:0,gone:0,f:0}));open=[];turn=0;score=[0,0,0,0];lock=0;pending=null;res=null;state='play'}
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,cards,open,pl,turn,score,lock,pending}),set(o){({joined:L.joined,state,cards,open,pl,turn,score,lock,pending}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p))start();return}if(lock>0||open.length>=2)return;const{cs,x0,y0}=geo(),c=Math.floor((p.x-x0)/cs),r=Math.floor((p.y-y0)/cs);if(c<0||c>5||r<0||r>3)return;
    const i=r*6+c,cd=cards[i];if(cd.up||cd.gone)return;cd.up=1;open.push(i);beep(600,.05);
    if(open.length===2){const[a,b]=open.map(j=>cards[j]);if(a.k===b.k){score[pl[turn]]++;pending='match';lock=.8;beep(880,.15,'triangle')}else{pending='miss';lock=1.4}}},
@@ -665,7 +723,8 @@ function Tron(){const L=Lobby(2),RATE=11,D=[[0,-1],[1,0],[0,1],[-1,0]];let state
  function step(){const tg=[];for(const b of bk){if(!b.alive)continue;if(b.q.length)b.d=(b.d+b.q.shift()+4)%4;tg.push([b,b.x+D[b.d][0],b.y+D[b.d][1]])}
   for(const[b,nx,ny]of tg)if(nx<0||ny<0||nx>=cols||ny>=rows||g[ny*cols+nx]||tg.some(([o,ox,oy])=>o!==b&&ox===nx&&oy===ny)){b.alive=0;beep(120,.3,'sawtooth',.08)}
   for(const[b,nx,ny]of tg)if(b.alive){b.x=nx;b.y=ny;g[ny*cols+nx]=b.s+1}}
- return{home:1,resize(){if(state!=='play')geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,g,cols,rows,cell,ax,ay,bk,acc,cd,end}),set(o){({joined:L.joined,state,g,cols,rows,cell,ax,ay,bk,acc,cd,end}=o);}};
+ return{home:1,keep,resize(){if(state!=='play')geo()},
   down(p){if(state==='join'){if(L.down(p))start();return}for(const t of tb)if(btnHit(t,p)){turnB(t.s,t.dir);return}},
   update(dt){if(state!=='play')return;if(cd>0){cd-=dt;return}
    if(end>0){end-=dt;if(end<=0){state='join';const al=bk.filter(b=>b.alive);res=[];res.c=al.length?COL[al[0].s]:'#fff';for(const b of bk)res[b.s]=al.length?(b.alive?'Gewonnen!':`${NAME[al[0].s]} gewinnt!`):'Unentschieden!'}return}
@@ -693,7 +752,8 @@ function Muehle(){const P=[0,2],G=[[0,0],[3,0],[6,0],[1,1],[3,1],[5,1],[2,2],[3,
  function next(){turn=1-turn;sel=-1;if(!canMove(turn)){win={p:1-turn};beep(988,.4,'triangle')}}
  function after(i){if(inMill(i)){rem=true;beep(880,.2,'triangle')}else next()}
  const geo=()=>{const B=Math.min(H*.7,W*.6);return{B,x0:W/2-B/2,y0:H/2-B/2,st:B/6}},xy=(i,m)=>[m.x0+G[i][0]*m.st,m.y0+G[i][1]*m.st];
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({bd,hand,turn,sel,rem,win,t,starter}),set(o){({bd,hand,turn,sel,rem,win,t,starter}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const b of btns)if(btnHit(b,p)){starter=1-starter;reset();beep(660)}return}const gm=geo();let i=-1,best=gm.st*.48;G.forEach((_,j)=>{const[x,y]=xy(j,gm),d=Math.hypot(p.x-x,p.y-y);if(d<best){best=d;i=j}});if(i<0)return;
    if(rem){if(canRemove(i)){bd[i]=-1;rem=false;beep(300,.1);const o=1-turn;if(hand[o]+cnt(o)<3){win={p:turn};beep(988,.4,'triangle');return}next()}else beep(150,.08);return}
    if(hand[turn]>0){if(bd[i]<0){bd[i]=turn;hand[turn]--;beep(520,.06);after(i)}return}
@@ -729,7 +789,8 @@ function Flipper(){const S=[1,3],GOALS=5,REST=-.52,UP=.44;let f,ball,fl,sc,win,f
   const vn=(ball.vx-vx*s)*nx+(ball.vy-vy*s)*ny;if(vn<0){ball.vx-=(1+e)*vn*nx;ball.vy-=(1+e)*vn*ny}return true}
  function goal(i){sc[i]++;last=i;flash=1.3;beep(660,.12,'triangle');beep(990,.3,'triangle');if(sc[i]>=GOALS){win=i;beep(1180,.5,'triangle')}serveBall(i?-1:1)}
  function zone(p){if(p.x<W*.3)return p.y<H/2?0:1;if(p.x>W*.7)return p.y<H/2?2:3;return-1}
- return{home:1,init:reset,resize(){geo()},
+ const keep={rt:1,px:1,on:()=>win<0,get:()=>({f,ball,fl,sc,win,flash,last,bump,serve}),set(o){({f,ball,fl,sc,win,flash,last,bump,serve}=o);fl.forEach(x=>x.held.clear());}};
+ return{home:1,keep,init:reset,resize(){geo()},
   down(p){if(win>=0){for(const b of btns)if(btnHit(b,p)){reset();beep(660)}return}const k=zone(p);if(k>=0){fl[k].held.add(p.id);beep(250,.03,'square',.04)}},
   up(p){fl.forEach(x=>x.held.delete(p.id))},
   update(dt){flash=Math.max(0,flash-dt);bump.forEach(b=>b.hit=Math.max(0,b.hit-dt));if(win>=0)return;const n=8,h=dt/n;
@@ -761,7 +822,8 @@ function Flipper(){const S=[1,3],GOALS=5,REST=-.52,UP=.44;let f,ball,fl,sc,win,f
 // ---------- Maulwurf (1 bis 4) ----------
 function Moles(){const L=Lobby(1),DUR=40;let state='join',holes=[],score=[0,0,0,0],time=0,res=null,fx=[];
  function build(){holes=[];const u=U();for(let s=0;s<4;s++)if(L.joined[s])for(let i=0;i<3;i++){const q=seatPos(s,u*.2,(i-1)*u*.26);holes.push({s,x:q.x,y:q.y,a:q.a,st:0,t:.5+Math.random()*1.5,up:0,gold:0})}}
- return{home:1,resize(){if(state==='play')build()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,holes,score,time,fx}),set(o){({joined:L.joined,state,holes,score,time,fx}=o);}};
+ return{home:1,keep,resize(){if(state==='play')build()},
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];time=DUR;res=null;build();state='play'}return}const r=U()*.075;
    for(const h of holes)if(h.st===1&&h.up>.4&&Math.hypot(p.x-h.x,p.y-h.y)<r*1.3){score[h.s]+=h.gold?3:1;h.st=2;h.t=.35;beep(h.gold?1200:700,.08,'square',.08);fx.push({x:h.x,y:h.y,t:.5,g:h.gold});return}},
   update(dt){fx=fx.filter(f=>(f.t-=dt)>0);if(state!=='play')return;time-=dt;if(time<=0){state='join';res=results(L,score,'Treffer');beep(988,.4,'triangle');return}
@@ -782,7 +844,8 @@ function Moles(){const L=Lobby(1),DUR=40;let state='join',holes=[],score=[0,0,0,
 function Reaction(){const L=Lobby(2),WIN=5;let state='join',ph='wait',t=0,score=[0,0,0,0],last=-1,msg=['','','',''],mt=[0,0,0,0],res=null;
  const bpos=s=>{const q=seatPos(s,U()*.16);return{x:q.x,y:q.y,a:q.a,r:U()*.09}};
  function round(){ph='wait';t=1.5+Math.random()*3}
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,ph,t,score,last,msg,mt}),set(o){({joined:L.joined,state,ph,t,score,last,msg,mt}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];res=null;state='play';round()}return}
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const b=bpos(s);if(Math.hypot(p.x-b.x,p.y-b.y)>b.r*1.2)continue;
     if(ph==='wait'){score[s]=Math.max(0,score[s]-1);msg[s]='Zu früh!  −1';mt[s]=1.2;beep(140,.25,'sawtooth',.08)}
@@ -815,7 +878,8 @@ function Bricks(){const L=Lobby(1),DUR=120;let state='join',m,cor,PL,th,br,pos=[
     if(ax==='x'){b.vx=va;b.vy=vi}else{b.vy=va;b.vx=vi}b[ed]=fa?f-br:f+br;beep(440+s*70,.04,'square',.06);return 0}
    const dim=ed==='x'?W:H;if(fa?p-br>dim:p+br<0){score[s]=Math.max(0,score[s]-1);beep(160,.2,'sawtooth',.06);serveB(b.s);return 1}}
   else if(out&&(fa?p+br>=line:p-br<=line)){b[ed]=fa?line-br:line+br;b[vk]*=-1}return 0}
- return{home:1,init:geo,resize:geo,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,m,cor,PL,th,br,pos,balls,bricks,score,time}),set(o){({joined:L.joined,state,m,cor,PL,th,br,pos,balls,bricks,score,time}=o);}};
+ return{home:1,keep,init:geo,resize:geo,
   down(p){if(state==='join'){if(L.down(p))start();return}const s=seatOf(p);if(s>=0&&on(s)){own[s]=p.id;setPos(s,p)}},
   move(p){for(let s=0;s<4;s++)if(own[s]===p.id)setPos(s,p)},
   up(p){for(let s=0;s<4;s++)if(own[s]===p.id)own[s]=null},
@@ -838,16 +902,17 @@ function Bricks(){const L=Lobby(1),DUR=120;let state='join',m,cor,PL,th,br,pos=[
    for(const b of balls){if(!b)continue;ctx.fillStyle=COL[b.s];ctx.beginPath();ctx.arc(b.x,b.y,br*1.6,0,7);ctx.globalAlpha=.3;ctx.fill();ctx.globalAlpha=1;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(b.x,b.y,br,0,7);ctx.fill();ctx.fillStyle=COL[b.s];ctx.beginPath();ctx.arc(b.x,b.y,br*.55,0,7);ctx.fill()}}}}
 
 // ---------- Malen (für alle) ----------
-function Paint(){const PC=['#111827','#ef4444','#f97316','#facc15','#22c55e','#3b82f6','#a855f7','#ec4899','#fffdf7'];let layer,lc,cur=[1,5,3,4],strokes=new Map(),clr=new Map(),sw=[];
+function Paint(){const PC=['#111827','#ef4444','#f97316','#facc15','#22c55e','#3b82f6','#a855f7','#ec4899','#fffdf7'];let layer,lc,cur=[1,5,3,4],strokes=new Map(),clr=new Map(),sw=[],used=false;
  function mk(){layer=document.createElement('canvas');layer.width=Math.round(W*DPR);layer.height=Math.round(H*DPR);lc=layer.getContext('2d');lc.setTransform(DPR,0,0,DPR,0,0);lc.lineCap=lc.lineJoin='round'}
  function swatches(){sw=[];const u=U(),r=u*.024;for(let s=0;s<4;s++){PC.forEach((c,i)=>{const q=seatPos(s,u*.05,(i-4)*u*.058-u*.06);sw.push({s,i,x:q.x,y:q.y,r,a:q.a})});const q=seatPos(s,u*.05,u*.27);sw.push({s,i:-1,x:q.x,y:q.y,r:r*1.25,a:q.a})}}
  function seatNear(p){const d=[H-p.y,p.x,p.y,W-p.x];let s=0;for(let i=1;i<4;i++)if(d[i]<d[s])s=i;return s}
- return{home:1,init(){mk();swatches()},resize(){const old=layer;mk();if(old)lc.drawImage(old,0,0,W,H);swatches()},
+ const keep={on:()=>used,get:()=>({cur,img:layer}),set(o){({cur}=o);used=true;layerIn(layer,lc,o.img);}};
+ return{home:1,keep,init(){mk();swatches()},resize(){const old=layer;mk();if(old)lc.drawImage(old,0,0,W,H);swatches()},
   down(p){for(const w of sw)if(Math.hypot(p.x-w.x,p.y-w.y)<w.r*1.3){if(w.i<0)clr.set(p.id,performance.now());else{cur[w.s]=w.i;beep(500+w.i*60,.04)}return}
-   const s=seatNear(p),st={x:p.x,y:p.y,c:PC[cur[s]],w:cur[s]===8?U()*.05:U()*.012};strokes.set(p.id,st);lc.fillStyle=st.c;lc.beginPath();lc.arc(p.x,p.y,st.w/2,0,7);lc.fill()},
+   const s=seatNear(p),st={x:p.x,y:p.y,c:PC[cur[s]],w:cur[s]===8?U()*.05:U()*.012};strokes.set(p.id,st);used=true;lc.fillStyle=st.c;lc.beginPath();lc.arc(p.x,p.y,st.w/2,0,7);lc.fill()},
   move(p){const st=strokes.get(p.id);if(!st)return;lc.strokeStyle=st.c;lc.lineWidth=st.w;lc.beginPath();lc.moveTo(st.x,st.y);lc.lineTo(p.x,p.y);lc.stroke();st.x=p.x;st.y=p.y},
   up(p){strokes.delete(p.id);clr.delete(p.id)},
-  update(){const now=performance.now();for(const t of clr.values())if(now-t>1000){clr.clear();lc.clearRect(0,0,W,H);beep(300,.2,'triangle');break}},
+  update(){const now=performance.now();for(const t of clr.values())if(now-t>1000){clr.clear();used=false;lc.clearRect(0,0,W,H);beep(300,.2,'triangle');break}},
   draw(){ctx.fillStyle='#fffdf7';ctx.fillRect(0,0,W,H);ctx.drawImage(layer,0,0,W,H);const now=performance.now();
    for(const w of sw){if(w.i<0){let prog=0;for(const t of clr.values())prog=Math.max(prog,(now-t)/1000);ctx.fillStyle='#e5e7eb';ctx.beginPath();ctx.arc(w.x,w.y,w.r,0,7);ctx.fill();txt('Neu',w.x,w.y,w.r*.62,'#374151',w.a,800);
      if(prog>0){ctx.strokeStyle=COL[0];ctx.lineWidth=w.r*.2;ctx.beginPath();ctx.arc(w.x,w.y,w.r*1.15,-Math.PI/2,-Math.PI/2+Math.min(prog,1)*Math.PI*2);ctx.stroke()}continue}
@@ -857,7 +922,8 @@ function Paint(){const PC=['#111827','#ef4444','#f97316','#facc15','#22c55e','#3
 function TTT(){const P=[0,2],LN=[[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];let g,turn,win,starter=0,btns=[],t=0;
  function reset(){g=Array(9).fill(-1);turn=starter;win=null}
  const geo=()=>{const B=Math.min(H*.66,W*.5);return{B,x0:W/2-B/2,y0:H/2-B/2,c:B/3}};
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({g,turn,win,starter,t}),set(o){({g,turn,win,starter,t}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const b of btns)if(btnHit(b,p)){starter=1-starter;reset();beep(660)}return}const{x0,y0,c}=geo(),i=Math.floor((p.x-x0)/c),j=Math.floor((p.y-y0)/c);if(i<0||i>2||j<0||j>2)return;const k=j*3+i;if(g[k]>=0)return;
    g[k]=turn;beep(turn?660:520,.07);const l=LN.find(l=>l.every(q=>g[q]===turn));if(l){win={p:turn,l};beep(880,.3,'triangle')}else if(g.every(v=>v>=0))win={p:-1};else turn=1-turn},
   update(dt){t+=dt},
@@ -881,7 +947,8 @@ function Dame(){const P=[0,2],DIR=[[1,1],[1,-1],[-1,1],[-1,-1]];let bd,turn,sel,
  function hasMove(p){for(let r=0;r<8;r++)for(let c=0;c<8;c++)if(bd[r][c]&&bd[r][c].p===p&&legal(r,c,p).length)return true;return false}
  function endTurn(){chain=null;sel=null;turn=1-turn;if(!hasMove(turn)){win={p:1-turn};beep(988,.4,'triangle')}}
  const geo=()=>{const B=Math.min(H*.8,W*.6);return{B,x0:W/2-B/2,y0:H/2-B/2,c:B/8}};
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({bd,turn,sel,chain,win,starter,t}),set(o){({bd,turn,sel,chain,win,starter,t}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const b of btns)if(btnHit(b,p)){starter=1-starter;reset();beep(660)}return}const{x0,y0,c}=geo(),q=Math.floor((p.x-x0)/c),r=Math.floor((p.y-y0)/c);if(!inb(r,q))return;
    if(sel){const mv=legal(sel.r,sel.c).find(m=>m.r===r&&m.c===q);if(mv){const pc=bd[sel.r][sel.c];bd[sel.r][sel.c]=null;bd[mv.r][mv.c]=pc;let crowned=false;
      if(!pc.k&&(pc.p===0&&mv.r===0||pc.p===1&&mv.r===7)){pc.k=true;crowned=true;beep(990,.2,'triangle')}
@@ -908,7 +975,8 @@ function Simon(){const PC=[COL[1],COL[2],COL[3],COL[0]],F=[330,392,494,262];let 
  function pad(p){const{R,r0}=geo(),dx=p.x-W/2,dy=p.y-H/2,d=Math.hypot(dx,dy);if(d<r0||d>R)return-1;const a=Math.atan2(dy,dx);return a<-Math.PI/2?0:a<0?1:a<Math.PI/2?2:3}
  function flash(k,d){lit=k;litT=d;beep(F[k],d*.9,'triangle',.15)}
  function newRound(){seq.push(Math.floor(Math.random()*4));idx=0;state='show';show=0;t=.8}
- return{home:1,
+ const keep={rt:1,on:()=>state!=='idle'||best>0,get:()=>({state,seq,idx,t,show,lit,litT,best}),set(o){({state,seq,idx,t,show,lit,litT,best}=o);}};
+ return{home:1,keep,
   down(p){const{r0}=geo();if(state==='idle'||state==='over'){if(Math.hypot(p.x-W/2,p.y-H/2)<r0){seq=[];newRound();beep(600,.08)}return}
    if(state!=='input')return;const k=pad(p);if(k<0)return;flash(k,.25);if(k!==seq[idx]){state='over';best=Math.max(best,seq.length-1);beep(110,.6,'sawtooth',.12);return}idx++;if(idx>=seq.length){state='pause';t=.9}},
   update(dt){if(litT>0){litT-=dt;if(litT<=0)lit=-1}
@@ -933,7 +1001,8 @@ function Snake(){const L=Lobby(2),RATE=7,DUR=90,D=[[0,-1],[1,0],[0,1],[-1,0]];le
   const hs=[];for(const o of sn){if(o.dead)continue;if(o.q.length)o.d=(o.d+o.q.shift()+4)%4;hs.push([o,{x:o.body[0].x+D[o.d][0],y:o.body[0].y+D[o.d][1]}])}
   for(const[o,h]of hs){if(h.x<0||h.y<0||h.x>=cols||h.y>=rows||S.has(key(h.x,h.y))||hs.some(([p,g])=>p!==o&&g.x===h.x&&g.y===h.y)){o.dead=2;o.body=[];score[o.s]=Math.max(0,score[o.s]-2);beep(140,.3,'sawtooth',.08);continue}
    o.body.unshift(h);const ai=apples.findIndex(a=>a.x===h.x&&a.y===h.y);if(ai>=0){apples.splice(ai,1);score[o.s]++;o.grow+=2;beep(880,.06,'triangle');addApple()}if(o.grow>0)o.grow--;else o.body.pop()}}
- return{home:1,resize(){if(state!=='play')geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cols,rows,cell,ax,ay,sn,apples,acc,time,score}),set(o){({joined:L.joined,state,cols,rows,cell,ax,ay,sn,apples,acc,time,score}=o);}};
+ return{home:1,keep,resize(){if(state!=='play')geo()},
   down(p){if(state==='join'){if(L.down(p))start();return}for(const t of tb)if(btnHit(t,p)){const o=sn.find(o=>o.s===t.s);if(o&&!o.dead&&o.q.length<3){o.q.push(t.dir);beep(t.dir<0?500:650,.03)}return}},
   update(dt){if(state!=='play')return;time-=dt;if(time<=0){state='join';res=results(L,score,'Äpfel');beep(988,.4,'triangle');return}
    for(const o of sn)if(o.dead){o.dead-=dt;if(o.dead<=0){spawn(o);const S=new Set();sn.forEach(p=>{if(p!==o&&!p.dead)p.body.forEach(b=>S.add(key(b.x,b.y)))});if(o.body.some(b=>S.has(key(b.x,b.y))))o.dead=.5}}
@@ -977,7 +1046,8 @@ function Race(v=0){const T=TRACKS[v],L=Lobby(1),LAPS=3,CP=T.CP;
    return{s,x,y,ang,vx:0,vy:0,sp:0,ls:nr.s,dist:nr.s>total/2?nr.s-total:nr.s,done:false,t:0}});fin=[];time=0;cd=3;endT=0;res=null;dust=[];state='play';beep(440,.15)}
  function finish(){const order=[...cars].sort((a,b)=>a.done!==b.done?(a.done?-1:1):a.done?a.t-b.t:b.dist-a.dist).map(c=>c.s);
   res=placeRes(L,order,(s)=>{const c=cars.find(c=>c.s===s);return c.done?`${L.count()===1?'Zeit: ':'  ·  '}${c.t.toFixed(1)} s`:'  ·  nicht im Ziel'});state='join';beep(988,.4,'triangle')}
- return{home:1,init:geo,resize(){geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,pts,cum,total,tw,cars,cd,time,dust,mud,deco,fin,endT,ix,iy,iw,ih}),set(o){({joined:L.joined,state,pts,cum,total,tw,cars,cd,time,dust,mud,deco,fin,endT,ix,iy,iw,ih}=o);}};
+ return{home:1,keep,init:geo,resize(){geo()},
   down(p){if(state==='join'){if(L.down(p))start();return}stickDown(st,p,s=>L.joined[s])},move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){dust=dust.filter(d=>(d.t-=dt)>0);dust.forEach(d=>{d.r+=dt*U()*.02});if(state!=='play')return;
    if(cd>0){const o=Math.ceil(cd);cd-=dt;if(Math.ceil(cd)!==o)beep(cd>0?440:880,.15,'square',.08);return}
@@ -1014,7 +1084,8 @@ function Archery(){const L=Lobby(1),ARROWS=5,RING=['#f8fafc','#f8fafc','#111827'
  let state='join',score=[0,0,0,0],left=[0,0,0,0],pull=[null,null,null,null],fly=[],stuck=[],wind={x:0,y:0},windT=0,res=null,endT=0,pop=[];
  const bow=s=>seatPos(s,U()*.17),R=()=>U()*.19;
  function newWind(){const a=Math.random()*Math.PI*2,m=Math.random();wind={x:Math.cos(a)*m,y:Math.sin(a)*m};windT=7}
- return{home:1,
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,score,left,fly,stuck,wind,windT,endT,pop}),set(o){({joined:L.joined,state,score,left,fly,stuck,wind,windT,endT,pop}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];left=L.joined.map(j=>j?ARROWS:0);fly=[];stuck=[];pop=[];res=null;endT=0;newWind();state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s]||left[s]<=0||pull[s])continue;const b=bow(s);if(Math.hypot(p.x-b.x,p.y-b.y)<U()*.13){pull[s]={id:p.id,x:p.x,y:p.y};beep(300,.05);return}}},
   move(p){for(const q of pull)if(q&&q.id===p.id){q.x=p.x;q.y=p.y}},
@@ -1059,7 +1130,8 @@ function Golf(){const L=Lobby(1),MAXS=6,HOLES=[
  function nextTurn(){if(balls.every(b=>b.done)){hole++;if(hole>=HOLES.length){state='join';const best=Math.min(...order.map(s=>tot[s])),ws=order.filter(s=>tot[s]===best);res=[];res.c=ws.length===1?COL[ws[0]]:'#fff';
    for(const s of order)res[s]=(L.count()===1?'Geschafft':ws.length>1?(ws.includes(s)?'Unentschieden!':`${ws.map(w=>NAME[w]).join(' & ')} gewinnen!`):s===ws[0]?'Gewonnen!':`${NAME[ws[0]]} gewinnt!`)+`  ·  ${tot[s]} Schläge`;beep(988,.4,'triangle');return}startHole();beep(660,.15,'triangle');return}
   do{turn=(turn+1)%balls.length}while(balls[turn].done)}
- return{home:1,init:geo,resize:geo,
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,hole,balls,order,turn,tot,msgT,moving,px,py,pw,ph,br,cr}),set(o){({joined:L.joined,state,hole,balls,order,turn,tot,msgT,moving,px,py,pw,ph,br,cr}=o);}};
+ return{home:1,keep,init:geo,resize:geo,
   down(p){if(state==='join'){if(L.down(p)){geo();order=[0,1,2,3].filter(s=>L.joined[s]);tot=[0,0,0,0];hole=0;res=null;state='play';startHole()}return}
    if(moving||aim)return;const b=cur();if(Math.hypot(p.x-b.x,p.y-b.y)<U()*.09)aim={id:p.id,x:p.x,y:p.y}},
   move(p){if(aim&&aim.id===p.id){aim.x=p.x;aim.y=p.y}},
@@ -1091,7 +1163,8 @@ function Tanks(){const L=Lobby(2),LIVES=3;let state='join',st=[],tk=[],bul=[],bl
  const fireBtn=s=>{const q=seatPos(s,U()*.1,-U()*.3);return{x:q.x,y:q.y,a:q.a,r:U()*.06}};
  function start(){geo();const u=U();tk=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const q=seatPos(s,u*.3);return{s,x:q.x,y:q.y,ang:SEAT_ANG[s]-Math.PI/2,lives:LIVES,cool:0,inv:1,alive:true,vx:0,vy:0}});bul=[];fx=[];endT=0;res=null;state='play';beep(440,.15)}
  function fire(s){const t=tk.find(t=>t.s===s);if(!t||!t.alive||t.cool>0)return;t.cool=.6;const u=U(),c=Math.cos(t.ang),si=Math.sin(t.ang);bul.push({s,x:t.x+c*tr*1.4,y:t.y+si*tr*1.4,vx:c*u*.75,vy:si*u*.75,life:2.5,b:1});beep(200,.08,'square',.08)}
- return{home:1,init:geo,resize(){if(state!=='play')geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,tk,bul,blocks,endT,fx,ax,ay,aw,ah,tr}),set(o){({joined:L.joined,state,tk,bul,blocks,endT,fx,ax,ay,aw,ah,tr}=o);}};
+ return{home:1,keep,init:geo,resize(){if(state!=='play')geo()},
   down(p){if(state==='join'){if(L.down(p))start();return}for(const t of tk){const f=fireBtn(t.s);if(t.alive&&Math.hypot(p.x-f.x,p.y-f.y)<f.r*1.3){fire(t.s);return}}stickDown(st,p,s=>tk.some(t=>t.s===s&&t.alive))},
   move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){fx=fx.filter(f=>(f.t-=dt)>0);if(state!=='play')return;const u=U();
@@ -1133,7 +1206,8 @@ function Kicker(){const S=[1,3],GOALS=5,RODS=[[0,.07,1],[0,.19,2],[1,.31,3],[0,.
  function serveBall(d){ball={x:W/2,y:H/2,vx:0,vy:0};serve=1;ball.dir=d}
  function reset(){geo();sc=[0,0];win=-1;flash=0;pos=[0,0];tgt=[0,0];serveBall(Math.random()<.5?-1:1)}
  const side=p=>p.x<W*.16?0:p.x>W*.84?1:-1,setT=(i,p)=>{tgt[i]=Math.max(-1,Math.min(1,(p.y-H/2)/(f.h*.42)))};
- return{home:1,init:reset,resize(){geo()},
+ const keep={rt:1,px:1,on:()=>win<0,get:()=>({f,ball,pos,tgt,pv,sc,win,flash,last,slow,serve}),set(o){({f,ball,pos,tgt,pv,sc,win,flash,last,slow,serve}=o);}};
+ return{home:1,keep,init:reset,resize(){geo()},
   down(p){if(win>=0){for(const b of btns)if(btnHit(b,p)){reset();beep(660)}return}const i=side(p);if(i>=0){own[i]=p.id;setT(i,p)}},
   move(p){for(let i=0;i<2;i++)if(own[i]===p.id)setT(i,p)},up(p){for(let i=0;i<2;i++)if(own[i]===p.id)own[i]=null},
   update(dt){flash=Math.max(0,flash-dt);if(win>=0)return;for(let i=0;i<2;i++){const o=pos[i];pos[i]+=(tgt[i]-pos[i])*Math.min(1,dt*18);pv[i]=(pos[i]-o)/dt}
@@ -1172,7 +1246,8 @@ function Stack(){const L=Lobby(1,[1,3]),C=10,R=20,SH=[[[0,1],[1,1],[2,1],[3,1]],
   else if(a==='d'){if(fits(b,p.cells,p.x,p.y+1))p.y++;else lock(b);b.t=0}
   else if(a==='t'&&p.k!==1){const n=p.k===0?4:3,rot=p.cells.map(([x,y])=>[n-1-y,x]);for(const k of[0,-1,1,-2,2])if(fits(b,rot,p.x+k,p.y)){p.cells=rot;p.x+=k;beep(500,.03);break}}}
  function buttons(s){const g=geo(),y=g.bh/2+g.u*.075,w=g.bw/4.3;return[['l','◀'],['t','⟳'],['d','▼'],['r','▶']].map(([a,l],i)=>({a,label:l,x:(i-1.5)*g.bw/4,y,w,h:g.u*.09}))}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,bd}),set(o){({joined:L.joined,state,bd}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){bd=[];for(const s of[1,3])if(L.joined[s]){const b={s,g:Array.from({length:R},()=>Array(C).fill(-1)),t:0,lines:0,score:0,over:false,next:Math.floor(Math.random()*7)};spawn(b);bd.push(b)}res=null;state='play'}return}
    for(const b of bd){const q=loc(b.s,p);for(const k of buttons(b.s))if(Math.abs(q.x-k.x)<k.w/2&&Math.abs(q.y-k.y)<k.h/2){act(b,k.a);if(k.a!=='t')held.set(p.id,{b,a:k.a,t:.22});return}}},
   up(p){held.delete(p.id)},
@@ -1215,7 +1290,8 @@ function Puzzle(){let state='pick',seat=0,cols=4,rows=3,img=null,pcs=[],drag=new
  function start(s,n){seat=s;[cols,rows]=n===12?[4,3]:[6,4];const{lw,lh,bw,bh}=dims();img=paint(bw,bh);const pw=bw/cols,ph=bh/rows;pcs=[];
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){let x,y,k=0;do{x=(Math.random()-.5)*(lw-pw*1.4);y=(Math.random()-.5)*(lh-ph*1.4);k++}while(k<80&&Math.abs(x)<bw/2+pw*.4&&Math.abs(y)<bh/2+ph*.4);
    pcs.push({c,r,x,y,hx:-bw/2+(c+.5)*pw,hy:-bh/2+(r+.5)*ph,ok:false})}pcs=shuffle(pcs);drag.clear();t0=performance.now();state='play';beep(600,.1)}
- return{home:1,resize(){if(state!=='pick')state='pick'},
+ const keep={px:1,on:()=>state==='play',get:()=>({state,seat,cols,rows,img,pcs,t0:t0-performance.now(),tEnd}),set(o){({state,seat,cols,rows,img,pcs,t0,tEnd}=o);t0+=performance.now();}};
+ return{home:1,keep,resize(){if(state!=='pick')state='pick'},
   down(p){if(state==='pick'){for(const b of btns)if(btnHit(b,p)){start(b.s,b.n);return}return}if(state==='done'){if(again&&btnHit(again,p)){state='pick';beep(600,.06)}return}
    const q=local(p),{bw,bh}=dims(),pw=bw/cols,ph=bh/rows;for(let i=pcs.length-1;i>=0;i--){const k=pcs[i];if(k.ok)continue;if(Math.abs(q.x-k.x)<pw/2&&Math.abs(q.y-k.y)<ph/2){pcs.splice(i,1);pcs.push(k);drag.set(p.id,{k,dx:k.x-q.x,dy:k.y-q.y});beep(500,.03);return}}},
   move(p){const d=drag.get(p.id);if(!d)return;const q=local(p);d.k.x=q.x+d.dx;d.k.y=q.y+d.dy},
@@ -1255,7 +1331,8 @@ function Quiz(QS=QZ,O={}){const L=Lobby(1),N=O.n||10,T=O.t||15;let state='join',
  function next(){if(qi>=N){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle');return}const q=qs[qi];opts=shuffle(q.slice(1));corr=opts.indexOf(q[1]);ans=[-1,-1,-1,-1];first=-1;phase='ask';t=T}
  function reveal(){phase='show';t=2.6;for(let s=0;s<4;s++)if(L.joined[s]&&ans[s]===corr)score[s]+=s===first&&L.count()>1?2:1;beep(ans.some((a,s)=>L.joined[s]&&a===corr)?880:220,.2,'triangle')}
  function wrap(s,n){const w=s.split(' '),out=[''];for(const x of w){if((out[out.length-1]+' '+x).trim().length>n)out.push(x);else out[out.length-1]=(out[out.length-1]+' '+x).trim()}return out}
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,qs,qi,ans,opts,corr,phase,t,score,first}),set(o){({joined:L.joined,state,qs,qi,ans,opts,corr,phase,t,score,first}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){qs=O.gen?O.gen():shuffle(QS).slice(0,N);qi=0;score=[0,0,0,0];res=null;state='play';next()}return}if(phase!=='ask')return;
    for(const b of qb)if(ans[b.s]<0&&btnHit(b,p)){ans[b.s]=b.i;if(b.i===corr&&first<0)first=b.s;beep(500,.05);if([0,1,2,3].every(s=>!L.joined[s]||ans[s]>=0))reveal();return}},
   update(dt){if(state!=='play')return;t-=dt;if(t>0)return;if(phase==='ask')reveal();else{qi++;next()}},
@@ -1271,7 +1348,8 @@ function Quiz(QS=QZ,O={}){const L=Lobby(1),N=O.n||10,T=O.t||15;let state='join',
 function Cans(){const L=Lobby(1),BALLS=3,ROUNDS=3;let state='join',cans=[],balls=[],left=[0,0,0,0],round=0,score=[0,0,0,0],aim=[null,null,null,null],res=null,fx=[],msgT=0,idle=0;
  const PR=()=>U()*.2,spot=s=>seatPos(s,U()*.17);
  function setup(){const u=U(),r=u*.026;cans=[];for(let row=0;row<4;row++)for(let i=0;i<=row;i++)cans.push({x:W/2+(i-row/2)*r*2.15,y:H/2+(row-1.5)*r*1.9,vx:0,vy:0,r,m:1,by:-1});left=L.joined.map(j=>j?BALLS:0);balls=[];msgT=1.4}
- return{home:1,resize(){if(state==='play')setup()},
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cans,balls,left,round,score,fx,msgT,idle}),set(o){({joined:L.joined,state,cans,balls,left,round,score,fx,msgT,idle}=o);}};
+ return{home:1,keep,resize(){if(state==='play')setup()},
   down(p){if(state==='join'){if(L.down(p)){round=0;score=[0,0,0,0];res=null;state='play';setup()}return}
    for(let s=0;s<4;s++){if(!L.joined[s]||left[s]<=0||aim[s])continue;const b=spot(s);if(Math.hypot(p.x-b.x,p.y-b.y)<U()*.1){aim[s]={id:p.id,x:p.x,y:p.y};return}}},
   move(p){for(const a of aim)if(a&&a.id===p.id){a.x=p.x;a.y=p.y}},
@@ -1300,7 +1378,8 @@ function Curling(){const L=Lobby(2),STONES=3,ENDS=2;let state='join',stones=[],o
  function nextTurn(){for(let k=1;k<=order.length;k++){const i=(turn+k)%order.length;if(thrown[order[i]]<STONES){turn=i;return}}
   const R=RINGS();last=[];for(const st of stones){const d=Math.hypot(st.x-W/2,st.y-H/2)-st.r*.5,pts=d<R[0]?3:d<R[1]?2:d<R[2]?1:0;if(pts){score[st.own]+=pts;last.push({x:st.x,y:st.y,p:pts})}}
   end++;beep(880,.3,'triangle');if(end>=ENDS){state='join';res=results(L,score,'Punkte')}else{stones=[];thrown=[0,0,0,0];turn=end%order.length;msgT=2}}
- return{home:1,
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,stones,order,turn,thrown,score,end,moving,msgT,last}),set(o){({joined:L.joined,state,stones,order,turn,thrown,score,end,moving,msgT,last}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);stones=[];thrown=[0,0,0,0];score=[0,0,0,0];end=0;turn=0;res=null;msgT=1.5;state='play'}return}
    if(moving||aim)return;const s=order[turn],b=spot(s);if(Math.hypot(p.x-b.x,p.y-b.y)<U()*.1)aim={id:p.id,x:p.x,y:p.y}},
   move(p){if(aim&&aim.id===p.id){aim.x=p.x;aim.y=p.y}},
@@ -1323,7 +1402,8 @@ function Curling(){const L=Lobby(2),STONES=3,ENDS=2;let state='join',stones=[],o
 function Bumper(){const L=Lobby(2),DUR=60;let state='join',st=[],cars=[],stars=[],score=[0,0,0,0],time=0,res=null,fx=[],ax,ay,aw,ah;
  function geo(){const u=U(),m=u*.19;ax=m;ay=m;aw=W-2*m;ah=H-2*m;st=sticks()}
  function addStar(){stars.push({x:ax+aw*(.1+Math.random()*.8),y:ay+ah*(.1+Math.random()*.8),t:0})}
- return{home:1,init:geo,resize(){if(state!=='play')geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cars,stars,score,time,fx,ax,ay,aw,ah}),set(o){({joined:L.joined,state,cars,stars,score,time,fx,ax,ay,aw,ah}=o);}};
+ return{home:1,keep,init:geo,resize(){if(state!=='play')geo()},
   down(p){if(state==='join'){if(L.down(p)){geo();const u=U();cars=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const q=seatPos(s,u*.3);return{s,x:q.x,y:q.y,vx:0,vy:0,r:u*.038,m:1,ang:SEAT_ANG[s]-Math.PI/2,cool:0}});stars=[];for(let i=0;i<4;i++)addStar();score=[0,0,0,0];time=DUR;res=null;state='play'}return}stickDown(st,p,s=>L.joined[s])},
   move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){fx=fx.filter(f=>(f.t-=dt)>0);if(state!=='play')return;time-=dt;if(time<=0){state='join';res=results(L,score,'Sterne');beep(988,.4,'triangle');return}const u=U();
@@ -1345,7 +1425,8 @@ function Bumper(){const L=Lobby(2),DUR=60;let state='join',st=[],cars=[],stars=[
 // ---------- Fang den Dieb (2 bis 4) ----------
 function Chase(){const L=Lobby(2),DUR=60;let state='join',st=[],pl=[],thief=-1,score=[0,0,0,0],time=0,res=null,freeze=0,blocks=[],ax,ay,aw,ah,pr,msgT=0;
  function geo(){const u=U(),m=u*.19;ax=m;ay=m;aw=W-2*m;ah=H-2*m;pr=u*.03;st=sticks();const b=u*.1;blocks=[[.25,.3],[.75,.3],[.25,.7],[.75,.7],[.5,.5]].map(([x,y],i)=>{const w=i===4?b*1.6:b,h=i===4?b*.7:b;return[ax+x*aw-w/2,ay+y*ah-h/2,w,h]})}
- return{home:1,init:geo,resize(){if(state!=='play')geo()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,pl,thief,score,time,freeze,blocks,ax,ay,aw,ah,pr,msgT}),set(o){({joined:L.joined,state,pl,thief,score,time,freeze,blocks,ax,ay,aw,ah,pr,msgT}=o);}};
+ return{home:1,keep,init:geo,resize(){if(state!=='play')geo()},
   down(p){if(state==='join'){if(L.down(p)){geo();const u=U();pl=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const q=seatPos(s,u*.27);return{s,x:q.x,y:q.y,vx:0,vy:0}});thief=pl[Math.floor(Math.random()*pl.length)].s;freeze=2;msgT=2;score=[0,0,0,0];time=DUR;res=null;state='play'}return}stickDown(st,p,s=>L.joined[s])},
   move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){if(state!=='play')return;msgT=Math.max(0,msgT-dt);time-=dt;if(time<=0){state='join';const sc=score.map(Math.floor);res=results(L,sc,'Punkte');beep(988,.4,'triangle');return}const u=U();freeze=Math.max(0,freeze-dt);score[thief]+=dt;
@@ -1367,7 +1448,8 @@ function FourSquare(){const L=Lobby(2),LIVES=3;let state='join',ball=null,lives=
  function newBall(){const act=[0,1,2,3].filter(alive),s=act[Math.floor(Math.random()*act.length)],a=(Math.random()-.5)*.8,sp=U()*.45,v=s===0?[Math.sin(a),Math.cos(a)]:s===2?[Math.sin(a),-Math.cos(a)]:s===1?[-Math.cos(a),Math.sin(a)]:[Math.cos(a),Math.sin(a)];
   ball={x:W/2,y:H/2,vx:v[0]*sp,vy:v[1]*sp};serve=1;idle=0;grab=null}
  function lose(s,why){lives[s]--;msg[s]=why;mt[s]=1.4;beep(140,.35,'sawtooth',.08);if([0,1,2,3].filter(alive).length<=1){endT=1.2;ball=null}else newBall()}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,ball,lives,idle,serve,msg,mt,endT}),set(o){({joined:L.joined,state,ball,lives,idle,serve,msg,mt,endT}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){lives=L.joined.map(j=>j?LIVES:0);res=null;endT=0;state='play';newBall()}return}if(!ball||grab||serve>0)return;
    if(Math.hypot(p.x-ball.x,p.y-ball.y)<br()*2.5&&alive(region(ball.x,ball.y))){grab={id:p.id,t:0,hist:[[p.x,p.y,performance.now()]]};ball.vx=ball.vy=0;beep(400,.04)}},
   move(p){if(grab&&grab.id===p.id){ball.x=p.x;ball.y=p.y;grab.hist.push([p.x,p.y,performance.now()]);if(grab.hist.length>6)grab.hist.shift()}},
@@ -1443,7 +1525,8 @@ function Chess(){const P=[0,2],G={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟
   for(const[R2,C2,o,i]of[[0,7,1,0],[0,0,1,1],[7,7,0,0],[7,0,0,1]])if(m[0]===R2&&m[1]===C2)cr[o][i]=0;
   ep=m[2]==='dbl'?[(r+m[0])/2,c]:null;last=[r,c,m[0],m[1]];turn=1-turn;sel=null;tg=[];beep(cap?300:520,.08,'triangle');
   if(!anyLegal(turn)){win=inCheck(turn)?{p:1-turn,m:'Schachmatt!'}:{p:-1,m:'Patt'};beep(784,.4,'triangle')}else if(inCheck(turn))beep(900,.15,'square',.06)}
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({b,turn,sel,tg,ep,cr,win,last}),set(o){({b,turn,sel,tg,ep,cr,win,last}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const x of btns)if(btnHit(x,p)){reset();beep(660)}return}const{cs,x0,y0}=geo(),c=Math.floor((p.x-x0)/cs),r=Math.floor((p.y-y0)/cs);if(!inb(r,c))return;
    const m=tg.find(m=>m[0]===r&&m[1]===c);if(sel&&m){doMove(sel[0],sel[1],m);return}
    const q=b[r][c];if(q&&q.o===turn){sel=[r,c];tg=legal(r,c);beep(600,.04)}else{sel=null;tg=[]}},
@@ -1465,7 +1548,8 @@ function Reversi(){const P=[0,2],N=8,D=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[
  function flips(r,c,o){if(g[r][c]>=0)return[];const out=[];for(const[dr,dc]of D){const l=[];let a=r+dr,e=c+dc;while(a>=0&&a<N&&e>=0&&e<N&&g[a][e]===1-o){l.push([a,e]);a+=dr;e+=dc}if(l.length&&a>=0&&a<N&&e>=0&&e<N&&g[a][e]===o)out.push(...l)}return out}
  const can=o=>{for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(flips(r,c,o).length)return true;return false};
  const cnt=o=>g.flat().filter(v=>v===o).length;
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({g,turn,win,starter,passMsg}),set(o){({g,turn,win,starter,passMsg}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const x of btns)if(btnHit(x,p)){starter=1-starter;reset();beep(660)}return}const{cs,x0,y0}=geo(),c=Math.floor((p.x-x0)/cs),r=Math.floor((p.y-y0)/cs);if(r<0||r>=N||c<0||c>=N)return;
    const f=flips(r,c,turn);if(!f.length){beep(150,.06);return}g[r][c]=turn;for(const[a,e]of f)g[a][e]=turn;beep(520,.06,'triangle');passMsg=0;
    if(can(1-turn))turn=1-turn;else if(!can(turn)){const a=cnt(0),b2=cnt(1);win={p:a>b2?0:b2>a?1:-1};beep(784,.4,'triangle')}else{passMsg=1;beep(300,.2)}},
@@ -1482,7 +1566,8 @@ function Reversi(){const P=[0,2],N=8,D=[[0,1],[1,0],[0,-1],[-1,0],[1,1],[1,-1],[
 function Gomoku(){const L=Lobby(2),C=17,R=11;let state='join',g=null,order=[],turn=0,res=null,need=5,lastC=null;
  const geo=()=>{const cs=Math.min(W*.66/C,H*.64/R);return{cs,x0:(W-cs*C)/2,y0:(H-cs*R)/2}};
  function line(r,c,v){for(const[dr,dc]of[[0,1],[1,0],[1,1],[1,-1]]){let n=1;for(const s of[1,-1]){let a=r+dr*s,e=c+dc*s;while(a>=0&&a<R&&e>=0&&e<C&&g[a][e]===v){n++;a+=dr*s;e+=dc*s}}if(n>=need)return true}return false}
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,g,order,turn,need,lastC}),set(o){({joined:L.joined,state,g,order,turn,need,lastC}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);need=order.length>2?4:5;g=Array.from({length:R},()=>Array(C).fill(-1));turn=0;res=null;lastC=null;state='play'}return}
    const{cs,x0,y0}=geo(),c=Math.floor((p.x-x0)/cs),r=Math.floor((p.y-y0)/cs);if(r<0||r>=R||c<0||c>=C||g[r][c]>=0)return;const s=order[turn];g[r][c]=s;lastC=[r,c];beep(500+s*80,.06,'triangle');
    if(line(r,c,s)){state='join';res=[];res.c=COL[s];for(const o of order)res[o]=o===s?'Gewonnen!':`${NAME[s]} gewinnt!`;beep(880,.4,'triangle');return}
@@ -1498,7 +1583,8 @@ function Gomoku(){const L=Lobby(2),C=17,R=11;let state='join',g=null,order=[],tu
 function Boxes(){const L=Lobby(2),DC=9,DR=6;let state='join',h=null,v,bx,order=[],turn=0,res=null,score=[0,0,0,0],last=null;
  const geo=()=>{const cs=Math.min(W*.6/(DC-1),H*.58/(DR-1));return{cs,x0:(W-cs*(DC-1))/2,y0:(H-cs*(DR-1))/2}};
  function claim(){let got=0;for(let r=0;r<DR-1;r++)for(let c=0;c<DC-1;c++)if(bx[r][c]<0&&h[r][c]>=0&&h[r+1][c]>=0&&v[r][c]>=0&&v[r][c+1]>=0){bx[r][c]=order[turn];score[order[turn]]++;got++}return got}
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,h,v,bx,order,turn,score,last}),set(o){({joined:L.joined,state,h,v,bx,order,turn,score,last}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);h=Array.from({length:DR},()=>Array(DC-1).fill(-1));v=Array.from({length:DR-1},()=>Array(DC).fill(-1));bx=Array.from({length:DR-1},()=>Array(DC-1).fill(-1));score=[0,0,0,0];turn=0;res=null;last=null;state='play'}return}
    const{cs,x0,y0}=geo();let best=null,bd=cs*.45;
    for(let r=0;r<DR;r++)for(let c=0;c<DC-1;c++){const d=Math.hypot(p.x-(x0+(c+.5)*cs),p.y-(y0+r*cs));if(d<bd&&h[r][c]<0){bd=d;best=['h',r,c]}}
@@ -1521,7 +1607,8 @@ function Billiard(){const P=[1,3],BC=['#facc15','#2563eb','#dc2626','#7c3aed','#
  function geo(){const u=U();ty=u*.17;tx=u*.26;tw=W-2*tx;th=H-2*ty;br=u*.021;pr=u*.04}
  const pockets=()=>[[tx,ty],[tx+tw/2,ty-br*.3],[tx+tw,ty],[tx,ty+th],[tx+tw/2,ty+th+br*.3],[tx+tw,ty+th]];
  function reset(){geo();cue={x:tx+tw*.25,y:ty+th/2,vx:0,vy:0,r:br,m:1,out:false};objs=[];let k=0;[1,2,3,2,1].forEach((n,col)=>{for(let i=0;i<n;i++)objs.push({x:tx+tw*.68+col*br*1.76,y:ty+th/2+(i-(n-1)/2)*br*2.04,vx:0,vy:0,r:br,m:1,c:BC[k++]})});turn=0;score=[0,0];win=null;aim=null;moving=false;msgT=0}
- return{home:1,init:reset,resize(){geo()},
+ const keep={px:1,on:()=>!win,get:()=>({tx,ty,tw,th,br,pr,cue,objs,turn,moving,score,win,potted,foul,msg,msgT}),set(o){({tx,ty,tw,th,br,pr,cue,objs,turn,moving,score,win,potted,foul,msg,msgT}=o);}};
+ return{home:1,keep,init:reset,resize(){geo()},
   down(p){if(win){for(const x of btns)if(btnHit(x,p)){reset();beep(660)}return}if(moving||aim)return;if(Math.hypot(p.x-cue.x,p.y-cue.y)<U()*.09)aim={id:p.id,x:p.x,y:p.y}},
   move(p){if(aim&&aim.id===p.id){aim.x=p.x;aim.y=p.y}},
   up(p){if(!aim||aim.id!==p.id)return;const dx=cue.x-aim.x,dy=cue.y-aim.y,len=Math.hypot(dx,dy);aim=null;if(len<U()*.02)return;const pw=Math.min(1,len/PULL()),sp=pw*U()*2.4;cue.vx=dx/len*sp;cue.vy=dy/len*sp;moving=true;potted=0;foul=false;beep(300,.06,'square',.08)},
@@ -1552,7 +1639,8 @@ function Darts(){const L=Lobby(1),N=6,ORD=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8
  const R=()=>U()*.2;
  function val(x,y){const dx=x-W/2,dy=y-H/2,d=Math.hypot(dx,dy)/R();if(d>1)return 0;if(d<.05)return 50;if(d<.1)return 25;let a=Math.atan2(dx,-dy);a=(a+Math.PI*2+Math.PI/20)%(Math.PI*2);const n=ORD[Math.floor(a/(Math.PI/10))%20];return d>.92?n*2:d>.53&&d<.61?n*3:n}
  function chPos(s){const k=ch[s],sp=1+.15*(N-left[s]);return{x:W/2+R()*.95*Math.sin(k.t*k.a*sp+k.p),y:H/2+R()*.95*Math.sin(k.t*k.b*sp+k.q)}}
- return{home:1,
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,score,left,ch,stuck,pop,t,endT}),set(o){({joined:L.joined,state,score,left,ch,stuck,pop,t,endT}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];left=L.joined.map(j=>j?N:0);ch=[0,1,2,3].map(()=>({a:.8+Math.random()*.5,b:1.1+Math.random()*.5,p:Math.random()*6,q:Math.random()*6,t:0}));stuck=[];pop=[];endT=0;res=null;state='play'}return}
    for(const b of btn)if(left[b.s]>0&&btnHit(b,p)){const c=chPos(b.s),j=U()*.014,x=c.x+(Math.random()-.5)*j,y=c.y+(Math.random()-.5)*j,v=val(x,y);score[b.s]+=v;left[b.s]--;stuck.push({x,y,s:b.s});pop.push({x,y,v,t:1});beep(v>=40?1200:v?600:180,.08,'triangle');return}},
   update(dt){t+=dt;for(const k of ch)k.t+=dt;pop=pop.filter(q=>(q.t-=dt)>0);if(state!=='play')return;if(L.joined.every((j,s)=>!j||left[s]<=0)){endT+=dt;if(endT>1.5){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle')}}},
@@ -1573,7 +1661,8 @@ function Darts(){const L=Lobby(1),N=6,ORD=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8
 function Sumo(){const L=Lobby(2),WIN=3;let state='join',st=[],pl=[],score=[0,0,0,0],res=null,rt=0,msg='',msgT=0;
  const RR=()=>U()*.36;
  function round(){const u=U();pl=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const a=SEAT_ANG[s]+Math.PI/2;return{s,x:W/2+Math.cos(a)*RR()*.55,y:H/2+Math.sin(a)*RR()*.55,vx:0,vy:0,r:u*.05,m:1,out:0}});rt=0;msgT=1.2;msg='Los!'}
- return{home:1,init(){st=sticks()},resize(){st=sticks()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,pl,score,rt,msg,msgT}),set(o){({joined:L.joined,state,pl,score,rt,msg,msgT}=o);}};
+ return{home:1,keep,init(){st=sticks()},resize(){st=sticks()},
   down(p){if(state==='join'){if(L.down(p)){st=sticks();score=[0,0,0,0];res=null;state='play';round()}return}stickDown(st,p,s=>pl.some(q=>q.s===s&&!q.out))},
   move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){msgT=Math.max(0,msgT-dt);if(state!=='play')return;const u=U(),live=pl.filter(q=>!q.out);
@@ -1594,7 +1683,8 @@ function Sumo(){const L=Lobby(2),WIN=3;let state='join',st=[],pl=[],score=[0,0,0
 function Asteroids(){const L=Lobby(2),DUR=75;let state='join',st=[],sh=[],ro=[],bul=[],fx=[],score=[0,0,0,0],time=0,res=null;
  function rock(x,y,sz){const u=U(),a=Math.random()*7,sp=u*(.05+Math.random()*.08)*(4-sz)/2,pts=[];for(let i=0;i<9;i++)pts.push(.75+Math.random()*.35);return{x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,sz,r:u*.026*sz,pts,rot:Math.random()*7,vr:(Math.random()-.5)*2}}
  function start(){const u=U();st=sticks();sh=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const q=seatPos(s,u*.25);return{s,x:q.x,y:q.y,ang:SEAT_ANG[s]-Math.PI/2,cool:0,inv:2}});ro=[];for(let i=0;i<6;i++)ro.push(rock(W/2+(Math.random()-.5)*W*.4,H/2+(Math.random()-.5)*H*.3,3));bul=[];fx=[];score=[0,0,0,0];time=DUR;res=null;state='play'}
- return{home:1,init(){st=sticks()},resize(){st=sticks()},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,sh,ro,bul,fx,score,time}),set(o){({joined:L.joined,state,sh,ro,bul,fx,score,time}=o);}};
+ return{home:1,keep,init(){st=sticks()},resize(){st=sticks()},
   down(p){if(state==='join'){if(L.down(p))start();return}stickDown(st,p,s=>sh.some(q=>q.s===s))},move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){fx=fx.filter(f=>(f.t-=dt)>0);if(state!=='play')return;const u=U();time-=dt;if(time<=0){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle');return}
    for(const q of sh){const k=st[q.s],m=Math.hypot(k.vx,k.vy);q.inv=Math.max(0,q.inv-dt);if(m>.15){q.ang=Math.atan2(k.vy,k.vx);q.x+=k.vx*u*.35*dt;q.y+=k.vy*u*.35*dt}const mg=u*.05;q.x=Math.max(mg,Math.min(W-mg,q.x));q.y=Math.max(mg,Math.min(H-mg,q.y));
@@ -1624,7 +1714,8 @@ function Maze(){const L=Lobby(1),CW=15,CH=9,ROUNDS=3;let state='join',g=[],bs=1,
  const cellC=(cx,cy)=>({x:ox+(cx*2+1.5)*bs,y:oy+(cy*2+1.5)*bs});
  const startCell=s=>s===0?[CW>>1,CH-1]:s===2?[CW>>1,0]:s===1?[0,CH>>1]:[CW-1,CH>>1];
  function startRound(){gen();geo();pl=[0,1,2,3].filter(s=>L.joined[s]).map(s=>{const c=cellC(...startCell(s));return{s,x:c.x,y:c.y}});msgT=1.5;winR=-1}
- return{home:1,init:geo,resize(){const old={ox,oy,bs};geo();for(const q of pl){q.x=ox+(q.x-old.ox)/old.bs*bs;q.y=oy+(q.y-old.oy)/old.bs*bs}},
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,g,bs,ox,oy,pl,score,round,msgT,winR}),set(o){({joined:L.joined,state,g,bs,ox,oy,pl,score,round,msgT,winR}=o);}};
+ return{home:1,keep,init:geo,resize(){const old={ox,oy,bs};geo();for(const q of pl){q.x=ox+(q.x-old.ox)/old.bs*bs;q.y=oy+(q.y-old.oy)/old.bs*bs}},
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];round=0;res=null;state='play';startRound()}return}stickDown(st,p,s=>pl.some(q=>q.s===s))},move(p){stickMove(st,p)},up(p){stickUp(st,p)},
   update(dt){if(state!=='play')return;msgT=Math.max(0,msgT-dt);if(winR>=0){if(msgT<=0){round++;if(round>=ROUNDS){state='join';res=results(L,score,'Siege');beep(988,.4,'triangle')}else startRound()}return}if(msgT>.8)return;
    const u=U(),r=bs*.36,gc=cellC(CW>>1,CH>>1);
@@ -1646,7 +1737,8 @@ function G2048(){const L=Lobby(1),DUR=240,TC={2:'#eee4da',4:'#ede0c8',8:'#f2b179
  function slide(b,dir){let moved=false,gain=0;for(let k=0;k<4;k++){const idx=[0,1,2,3].map(i=>dir<2?k*4+(dir===0?i:3-i):(dir===2?i:3-i)*4+k),v=idx.map(i=>b[i]).filter(x=>x),out=[];
    for(let i=0;i<v.length;i++){if(v[i]===v[i+1]){out.push(v[i]*2);gain+=v[i]*2;i++}else out.push(v[i])}while(out.length<4)out.push(0);idx.forEach((i,j)=>{if(b[i]!==out[j])moved=true;b[i]=out[j]})}return moved?gain:-1}
  const stuck=b=>[0,1,2,3].every(d=>slide(b.slice(),d)<0);
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,bd,sc,dead,time}),set(o){({joined:L.joined,state,bd,sc,dead,time}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){for(let s=0;s<4;s++){bd[s]=Array(16).fill(0);add(bd[s]);add(bd[s])}sc=[0,0,0,0];dead=[0,0,0,0];time=DUR;res=null;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s]||dead[s])continue;const q=toLocal(s,p),b=B();if(Math.abs(q.x)<b*.62&&Math.abs(q.y-cen())<b*.62){sw.set(p.id,{s,x:q.x,y:q.y});return}}},
   up(p){const w=sw.get(p.id);if(!w)return;sw.delete(p.id);if(state!=='play')return;const q=toLocal(w.s,p),dx=q.x-w.x,dy=q.y-w.y;if(Math.max(Math.abs(dx),Math.abs(dy))<U()*.025)return;
@@ -1672,7 +1764,8 @@ function Mines(){const C=22,R=12,M=34,NC=['','#2563eb','#16a34a','#dc2626','#7c3
   const q=[i];while(q.length){const j=q.pop();if(open[j])continue;open[j]=1;flag[j]=0;if(!cnt(j))for(const k of nb(j))if(!open[k]&&!mine[k])q.push(k)}beep(600,.03);
   if(open.filter(Boolean).length===C*R-M){state='won';tEnd=performance.now();beep(784,.2,'triangle');beep(1046,.4,'triangle')}}
  function cellAt(p){const{cs,x0,y0}=geo(),c=Math.floor((p.x-x0)/cs),r=Math.floor((p.y-y0)/cs);return c>=0&&c<C&&r>=0&&r<R?r*C+c:-1}
- return{home:1,init:reset,
+ const keep={on:()=>state==='play'&&!first,get:()=>({mine,open,flag,first,state,t0:t0-performance.now(),tEnd,boom}),set(o){({mine,open,flag,first,state,t0,tEnd,boom}=o);t0+=performance.now();}};
+ return{home:1,keep,init:reset,
   down(p){if(state!=='play'){for(const b of btns)if(btnHit(b,p)){reset();beep(660)}return}const i=cellAt(p);if(i>=0)hold.set(p.id,{i,t:performance.now(),done:false})},
   move(p){const h=hold.get(p.id);if(h&&cellAt(p)!==h.i)hold.delete(p.id)},
   up(p){const h=hold.get(p.id);hold.delete(p.id);if(h&&!h.done&&state==='play')reveal(h.i)},
@@ -1692,7 +1785,8 @@ function Mines(){const C=22,R=12,M=34,NC=['','#2563eb','#16a34a','#dc2626','#7c3
 function Code(){const L=Lobby(1,[0,2]),PC=['#ef4444','#3b82f6','#facc15','#22c55e','#a855f7','#f97316'],MAX=8;let state='join',sec=[],cur=[],hist=[],done=[0,0,0,0],res=null,order=[];
  function fb(g,s){let b=0,w=0;const a=[],c=[];for(let i=0;i<4;i++){if(g[i]===s[i])b++;else{a.push(g[i]);c.push(s[i])}}for(const x of a){const j=c.indexOf(x);if(j>=0){w++;c.splice(j,1)}}return[b,w]}
  const LY=()=>{const u=U();return{pal:PC.map((c,i)=>({x:(i-2.5)*u*.075,y:-u*.065,r:u*.03})),slot:[0,1,2,3].map(i=>({x:(i-1.5)*u*.065-u*.06,y:-u*.15,r:u*.025})),chk:{x:u*.17,y:-u*.15,w:u*.14,h:u*.06,a:0,label:'Prüfen'},row:i=>-u*.21-i*u*.034}};
- return{home:1,
+ const keep={L,on:()=>state==='play'&&!order.every(o=>done[o]),get:()=>({joined:L.joined,state,sec,cur,hist,done,order}),set(o){({joined:L.joined,state,sec,cur,hist,done,order}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,2].filter(s=>L.joined[s]);for(const s of order){sec[s]=[0,1,2,3].map(()=>Math.floor(Math.random()*6));cur[s]=[-1,-1,-1,-1];hist[s]=[];done[s]=0}res=null;state='play'}return}
    const ly=LY();for(const s of order){if(done[s])continue;const q=toLocal(s,p);if(q.y>0||q.y<-U()*.48)continue;
     for(let i=0;i<6;i++){const c=ly.pal[i];if(Math.hypot(q.x-c.x,q.y-c.y)<c.r*1.3){const k=cur[s].indexOf(-1);if(k>=0){cur[s][k]=i;beep(500+i*60,.05)}return}}
@@ -1720,7 +1814,8 @@ function Bowling(){const L=Lobby(1),FR=4;let state='join',order=[],turn=0,frame=
   if(thr===1){down1=fallen;if(fallen===10){score[s]+=10;msg='STRIKE! +10';msgT=1.8;beep(1046,.4,'triangle');endF=true}else{msg=`${fallen} ${fallen===1?'Kegel':'Kegel'}`;msgT=1.2}}
   else{endF=true;if(down1+fallen===10){score[s]+=5;msg='Spare! +5';msgT=1.8;beep(880,.3,'triangle')}else{msg=`${fallen} Kegel`;msgT=1.2}}
   if(endF){thr=0;turn++;if(turn>=order.length){turn=0;frame++;if(frame>=FR){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle');return}}rack()}}
- return{home:1,resize(){if(state==='play'&&!ball&&thr===0)rack()},
+ const keep={px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,order,turn,frame,thr,pins,ball,score,down1,msg,msgT,wait}),set(o){({joined:L.joined,state,order,turn,frame,thr,pins,ball,score,down1,msg,msgT,wait}=o);}};
+ return{home:1,keep,resize(){if(state==='play'&&!ball&&thr===0)rack()},
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);turn=0;frame=0;thr=0;score=[0,0,0,0];msgT=0;ball=null;wait=0;res=null;state='play';rack()}return}
    if(ball||aim||wait>0)return;const b=spot(order[turn]);if(Math.hypot(p.x-b.x,p.y-b.y)<U()*.1)aim={id:p.id,x:p.x,y:p.y}},
   move(p){if(aim&&aim.id===p.id){aim.x=p.x;aim.y=p.y}},
@@ -1743,7 +1838,8 @@ function Bowling(){const L=Lobby(1),FR=4;let state='join',order=[],turn=0,frame=
 // ---------- Weltraum-Abwehr (1 bis 4) ----------
 function Invaders(){const L=Lobby(1),DUR=60;let state='join',cx=[0,0,0,0],ctl=new Map(),bul=[],al=[],fx=[],score=[0,0,0,0],time=0,spawn=0,cool=[0,0,0,0],res=null;
  const len=s=>(s%2?H:W)-U()*.3;
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cx,bul,al,fx,score,time,spawn,cool}),set(o){({joined:L.joined,state,cx,bul,al,fx,score,time,spawn,cool}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){cx=[0,0,0,0];bul=[];al=[];fx=[];score=[0,0,0,0];time=DUR;spawn=1;res=null;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p);if(q.y>-U()*.2&&q.y<=0&&Math.abs(q.x)<len(s)/2+U()*.05){ctl.set(p.id,s);cx[s]=Math.max(-len(s)/2,Math.min(len(s)/2,q.x));return}}},
   move(p){const s=ctl.get(p.id);if(s===undefined)return;const q=toLocal(s,p);cx[s]=Math.max(-len(s)/2,Math.min(len(s)/2,q.x))},
@@ -1772,7 +1868,8 @@ function Invaders(){const L=Lobby(1),DUR=60;let state='join',cx=[0,0,0,0],ctl=ne
 function Fruit(){const L=Lobby(1),DUR=50,KIND=[['#ef4444','#fecaca'],['#f97316','#fed7aa'],['#facc15','#fef9c3'],['#22c55e','#bbf7d0'],['#a855f7','#e9d5ff']];
  let state='join',fr=[],bits=[],trail=new Map(),score=[0,0,0,0],time=0,spawn=0,res=null,pop=[];
  function segD(px,py,ax,ay,bx,by){const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy||1;let t=((px-ax)*dx+(py-ay)*dy)/l;t=Math.max(0,Math.min(1,t));return Math.hypot(px-ax-t*dx,py-ay-t*dy)}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,fr,bits,score,time,spawn,pop}),set(o){({joined:L.joined,state,fr,bits,score,time,spawn,pop}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){fr=[];bits=[];score=[0,0,0,0];time=DUR;spawn=0;res=null;state='play'}return}trail.set(p.id,{s:nearestSeat(p,s=>L.joined[s]),pts:[{x:p.x,y:p.y}],n:0})},
   move(p){const tr=trail.get(p.id);if(!tr||state!=='play'||tr.s<0)return;const a=tr.pts[tr.pts.length-1];if(Math.hypot(p.x-a.x,p.y-a.y)<U()*.006)return;tr.pts.push({x:p.x,y:p.y});if(tr.pts.length>12)tr.pts.shift();
    for(const f of fr){if(f.cut||f.age<.15)continue;if(segD(f.x,f.y,a.x,a.y,p.x,p.y)<f.r){f.cut=1;if(f.bomb){score[tr.s]=Math.max(0,score[tr.s]-3);pop.push({x:f.x,y:f.y,t:1,v:'−3'});beep(90,.4,'sawtooth',.12)}
@@ -1793,7 +1890,8 @@ function Fruit(){const L=Lobby(1),DUR=50,KIND=[['#ef4444','#fecaca'],['#f97316',
 // ---------- Hüpfvogel (1 bis 4, jeder in seinem Streifen) ----------
 function Flappy(){const L=Lobby(1),DUR=60;let state='join',P=[],score=[0,0,0,0],time=0,res=null;
  const mk=()=>({y:-SD()/2,vy:0,pipes:[],next:.6,dead:0});
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,P,score,time}),set(o){({joined:L.joined,state,P,score,time}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){for(let s=0;s<4;s++)P[s]=mk();score=[0,0,0,0];time=DUR;res=null;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p);if(q.y<=0&&q.y>-SD()-U()*.05&&Math.abs(q.x)<stripLen(s)/2){const b=P[s];if(!b.dead){b.vy=-U()*.55;beep(700,.04,'triangle',.05)}return}}},
   update(dt){if(state!=='play')return;time-=dt;if(time<=0){state='join';res=results(L,score,'Röhren');beep(988,.4,'triangle');return}const u=U(),D=SD();
@@ -1812,7 +1910,8 @@ function Flappy(){const L=Lobby(1),DUR=60;let state='join',P=[],score=[0,0,0,0],
 
 // ---------- Sternenfänger (1 bis 4, jeder in seinem Streifen) ----------
 function Catch(){const L=Lobby(1),DUR=45;let state='join',bx=[0,0,0,0],ctl=new Map(),it=[[],[],[],[]],sp=[0,0,0,0],score=[0,0,0,0],time=0,res=null,pop=[];
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,bx,it,sp,score,time,pop}),set(o){({joined:L.joined,state,bx,it,sp,score,time,pop}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){bx=[0,0,0,0];it=[[],[],[],[]];score=[0,0,0,0];time=DUR;res=null;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p);if(q.y<=0&&q.y>-SD()&&Math.abs(q.x)<stripLen(s)/2+U()*.03){ctl.set(p.id,s);bx[s]=Math.max(-stripLen(s)/2,Math.min(stripLen(s)/2,q.x));return}}},
   move(p){const s=ctl.get(p.id);if(s===undefined)return;const q=toLocal(s,p);bx[s]=Math.max(-stripLen(s)/2,Math.min(stripLen(s)/2,q.x))},
@@ -1832,7 +1931,8 @@ function Catch(){const L=Lobby(1),DUR=45;let state='join',bx=[0,0,0,0],ctl=new M
 function Tower(){const L=Lobby(1);let state='join',T=[],res=null,endT=0;
  const bh=()=>U()*.026;
  function mk(){const u=U();return{st:[{x:0,w:u*.2}],cur:{x:-u*.3,w:u*.2,dir:1},sp:u*.28,done:false,cut:[],cam:0}}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,T,endT}),set(o){({joined:L.joined,state,T,endT}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){for(let s=0;s<4;s++)T[s]=mk();res=null;endT=0;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p),Ls=stripLen(s);if(q.y>0||q.y<-SD()-U()*.05||Math.abs(q.x)>Ls/2)continue;const t=T[s];if(t.done)return;
     const top=t.st[t.st.length-1],c=t.cur,l=Math.max(top.x-top.w/2,c.x-c.w/2),r=Math.min(top.x+top.w/2,c.x+c.w/2),n=t.st.length;
@@ -1880,7 +1980,8 @@ function Ludo(){const L=Lobby(2);let state='join',pc=[],order=[],turn=0,roll=0,r
   if(pc[s].every(p=>p>=40)){state='join';res=[];res.c=COL[s];for(const o of order)res[o]=o===s?'Gewonnen!':`${NAME[s]} gewinnt!`;SFX.win();return}
   if(roll===6){rolled=false;tries=0;msg='Eine 6: Du darfst nochmal!';msgT=1.4}else nextP()}
  function afterRoll(){const s=order[turn],o=opts(s);if(!o.length){if(noTrack(s)&&roll!==6&&tries<2){tries++;rolled=false;msg=`Nochmal würfeln (${tries+1}. Versuch)`;msgT=1.2;return}msg='Kein Zug möglich';msgT=1.2;SFX.bad();nextP();return}if(o.length===1)setTimeout(()=>{if(state==='play'&&rolled&&!mv&&order[turn]===s)move(s,...o[0])},350)}
- return{home:1,
+ const keep={v:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,pc,order,turn,roll,rolled,tries,anim,pend,msg,msgT,shown,mv}),set(o){({joined:L.joined,state,pc,order,turn,roll,rolled,tries,anim,pend,msg,msgT,shown,mv}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);for(const s of order)pc[s]=[-1,-1,-1,-1];turn=Math.floor(Math.random()*order.length);rolled=false;tries=0;res=null;msgT=0;anim=0;pend=false;mv=null;state='play'}return}
    if(mv)return;const s=order[turn];if(!rolled){const d=dice[s];if(d&&anim<=0&&Math.hypot(p.x-d.x,p.y-d.y)<d.r*1.7){roll=1+Math.floor(Math.random()*6);rolled=true;anim=.6;pend=true;SFX.dice()}return}if(anim>0)return;
    const{cs,x0,y0}=geo();for(const[k,np]of opts(s)){const[cx,cy]=cell(s,pc[s][k],k);if(Math.hypot(p.x-(x0+(cx+.5)*cs),p.y-(y0+(cy+.5)*cs))<cs*.62){move(s,k,np);return}}SFX.bad()},
@@ -1916,7 +2017,8 @@ function Penalty(){const P=[1,3],N=5;let shots=[[],[]],turn=0,ball=null,aim=null
  function check(){const a=shots[0].filter(Boolean).length,b=shots[1].filter(Boolean).length,na=shots[0].length,nb=shots[1].length;
   if(na<=N&&nb<=N){if(a+(N-na)<b||b+(N-nb)<a||(na===N&&nb===N&&a!==b))win={p:a>b?0:1}}else if(na===nb&&a!==b)win={p:a>b?0:1};if(win)beep(988,.4,'triangle')}
  function end(goal,m){shots[turn].push(goal?1:0);msg=goal?'TOR!':m||'Daneben!';msgT=1.6;ball=null;beep(goal?1046:200,.3,goal?'triangle':'sawtooth',.08);check();if(!win){turn=1-turn;gk.y=H/2;gk.ty=null}}
- return{home:1,init:reset,
+ const keep={px:1,on:()=>!win,get:()=>({shots,turn,ball,gk,msg,msgT,win}),set(o){({shots,turn,ball,gk,msg,msgT,win}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const b of btns)if(btnHit(b,p)){reset();beep(660)}return}const kp=1-turn;if(Math.abs(p.x-gx(kp))<U()*.3){ctl=p.id;gk.ty=p.y;return}
    if(!ball&&!aim&&msgT<=0){const s=spot(turn);if(Math.hypot(p.x-s.x,p.y-s.y)<U()*.1)aim={id:p.id,x:p.x,y:p.y}}},
   move(p){if(aim&&aim.id===p.id){aim.x=p.x;aim.y=p.y}if(ctl===p.id)gk.ty=p.y},
@@ -1941,7 +2043,8 @@ function Penalty(){const P=[1,3],N=5;let shots=[[],[]],turn=0,ball=null,aim=null
 // ---------- Ampel-Rennen (2 bis 4) ----------
 function TapRace(){const L=Lobby(2),WIN=2,STEP=.025;let state='join',pos=[0,0,0,0],score=[0,0,0,0],light='g',lt=2,res=null,btn=[],msgT=0,rw=-1,flash=[0,0,0,0];
  function newRace(){pos=[0,0,0,0];light='g';lt=1.5+Math.random()*2;msgT=1.2;rw=-1}
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,pos,score,light,lt,msgT,rw,flash}),set(o){({joined:L.joined,state,pos,score,light,lt,msgT,rw,flash}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];res=null;state='play';newRace()}return}if(msgT>0)return;
    for(const b of btn)if(btnHit(b,p)){const s=b.s;if(light==='r'){pos[s]=Math.max(0,pos[s]-STEP*3);flash[s]=.3;beep(140,.08,'square',.06)}else{pos[s]+=STEP;beep(300+pos[s]*700,.03,'triangle',.04)}
     if(pos[s]>=1){rw=s;score[s]++;msgT=2;beep(784,.15,'triangle');beep(1046,.3,'triangle')}return}},
@@ -1958,7 +2061,8 @@ function TapRace(){const L=Lobby(2),WIN=2,STEP=.025;let state='join',pos=[0,0,0,
 function Potato(){const L=Lobby(2),LIVES=3;let state='join',lives=[0,0,0,0],h=-1,tg=null,fuse=0,tick=0,fly=null,res=null,boomT=0,lastBoom=-1;
  const tgt=s=>{const u=U();return fromLocal(s,(Math.random()-.5)*u*.6,-u*(.1+Math.random()*.2))};
  const give=s=>{h=s;tg=tgt(s)};
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,lives,h,tg,fuse,tick,fly,boomT,lastBoom}),set(o){({joined:L.joined,state,lives,h,tg,fuse,tick,fly,boomT,lastBoom}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){lives=L.joined.map(j=>j?LIVES:0);fuse=6+Math.random()*10;boomT=0;fly=null;res=null;state='play';const a=[0,1,2,3].filter(s=>lives[s]);give(a[Math.floor(Math.random()*a.length)])}return}
    if(fly||boomT>0||!tg)return;if(Math.hypot(p.x-tg.x,p.y-tg.y)<U()*.07){const o=[0,1,2,3].filter(s=>lives[s]>0&&s!==h),to=o[Math.floor(Math.random()*o.length)];fly={from:{x:tg.x,y:tg.y},to,t:0};tg=null;beep(600,.08,'triangle')}},
   update(dt){if(state!=='play')return;if(boomT>0){boomT-=dt;if(boomT<=0){const a=[0,1,2,3].filter(s=>lives[s]>0);if(a.length<=1){state='join';res=[];res.c=a.length?COL[a[0]]:'#fff';for(let s=0;s<4;s++)if(L.joined[s])res[s]=a[0]===s?'Gewonnen!':`${NAME[a[0]]} gewinnt!`;beep(988,.4,'triangle');return}fuse=6+Math.random()*10;give(lives[lastBoom]>0?lastBoom:a[Math.floor(Math.random()*a.length)])}return}
@@ -1978,7 +2082,8 @@ function Potato(){const L=Lobby(2),LIVES=3;let state='join',lives=[0,0,0,0],h=-1
 function Snap(){const L=Lobby(2),WIN=7,SC=['#ef4444','#3b82f6','#facc15','#22c55e'];let state='join',cur=null,prev=null,t=0,score=[0,0,0,0],btn=[],res=null,msg=['','','',''],mt=[0,0,0,0],locked=false,speed=1.5;
  function deal(){prev=cur;cur=Math.random()<.3&&prev?{k:prev.k,c:prev.c}:{k:Math.floor(Math.random()*6),c:Math.floor(Math.random()*4)};locked=false;t=speed}
  const match=()=>prev&&cur&&prev.k===cur.k&&prev.c===cur.c;
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cur,prev,t,score,msg,mt,locked,speed}),set(o){({joined:L.joined,state,cur,prev,t,score,msg,mt,locked,speed}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];cur=prev=null;speed=1.5;res=null;state='play';deal()}return}
    for(const b of btn)if(btnHit(b,p)){const s=b.s;if(locked)return;if(match()){score[s]++;locked=true;msg[s]='Schnapp! +1';mt[s]=1;beep(1046,.15,'triangle');t=.9;if(score[s]>=WIN){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle')}}else{score[s]=Math.max(0,score[s]-1);msg[s]='Falsch! −1';mt[s]=1;beep(150,.15,'square',.06)}return}},
   update(dt){for(let s=0;s<4;s++)mt[s]=Math.max(0,mt[s]-dt);if(state!=='play')return;t-=dt;if(t<=0){speed=Math.max(.75,speed-.02);deal()}},
@@ -1992,7 +2097,8 @@ function Snap(){const L=Lobby(2),WIN=7,SC=['#ef4444','#3b82f6','#facc15','#22c55
 function Numbers(){const L=Lobby(1),N=12,ROUNDS=3;let state='join',nums=[],nxt=[1,1,1,1],score=[0,0,0,0],round=0,res=null,msgT=0,rw=-1,wrong=[0,0,0,0];
  function layout(){const u=U(),out=[];let tries=0;while(out.length<N&&tries<3000){tries++;const x=(Math.random()-.5)*u*.54,y=-u*(.1+Math.random()*.26);if(out.every(q=>Math.hypot(q.x-x,q.y-y)>u*.075))out.push({x,y,a:(Math.random()-.5)*.7})}while(out.length<N)out.push({x:(out.length-6)*u*.04,y:-u*.2,a:0});return out}
  function startR(){for(let s=0;s<4;s++){nums[s]=layout();nxt[s]=1}msgT=1.2;rw=-1}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,nums,nxt,score,round,msgT,rw,wrong}),set(o){({joined:L.joined,state,nums,nxt,score,round,msgT,rw,wrong}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];round=0;res=null;state='play';startR()}return}if(msgT>0)return;
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p);if(q.y>0||q.y<-U()*.42||Math.abs(q.x)>U()*.33)continue;const n=nums[s][nxt[s]-1];
     if(n&&Math.hypot(q.x-n.x,q.y-n.y)<U()*.042){nxt[s]++;beep(400+nxt[s]*40,.05,'triangle');if(nxt[s]>N){rw=s;score[s]++;msgT=2;beep(1046,.3,'triangle')}}else{wrong[s]=.3;beep(150,.06,'square',.05)}return}},
@@ -2009,7 +2115,8 @@ function Cups(){const L=Lobby(1),ROUNDS=5;let state='join',cups=[0,1,2],ball=0,p
  function startR(){cups=[0,1,2];ball=Math.floor(Math.random()*3);ph='show';t=1.6;picks=[-1,-1,-1,-1];left=5+round*2;dur=Math.max(.22,.55-round*.07);sw=null}
  function reveal(){ph='reveal';t=2.2;for(let k=0;k<4;k++)if(L.joined[k]&&picks[k]===ball)score[k]++;beep(880,.2,'triangle')}
  function padPos(s,k){const u=U(),lc=toLocal(s,{x:W/2,y:H/2}),lk=toLocal(s,{x:sx(k),y:H/2});return fromLocal(s,(lk.x-lc.x)*.45,-u*.18+(lk.y-lc.y)*.45)}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,cups,ball,ph,t,sw,left,round,picks,score,dur}),set(o){({joined:L.joined,state,cups,ball,ph,t,sw,left,round,picks,score,dur}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){round=0;score=[0,0,0,0];res=null;state='play';startR()}return}if(ph!=='pick')return;
    for(const d of pads)if(picks[d.s]<0&&Math.hypot(p.x-d.x,p.y-d.y)<U()*.04){picks[d.s]=cups.indexOf(d.k);beep(600,.05);if(L.joined.every((j,k)=>!j||picks[k]>=0))reveal();return}},
   update(dt){if(state!=='play')return;t-=dt;
@@ -2034,7 +2141,8 @@ function Slide(){const L=Lobby(1,[0,2]);let state='join',bd=[],mv=[0,0,0,0],res=
  const B=()=>U()*.33,cy=()=>-U()*.25;
  function scramble(){const b=[...Array(15).keys()].map(i=>i+1).concat(0);let z=15,last=-1;for(let k=0;k<220;k++){const x=z%4,y=z>>2,nb=[];if(x>0)nb.push(z-1);if(x<3)nb.push(z+1);if(y>0)nb.push(z-4);if(y<3)nb.push(z+4);const c=nb.filter(n=>n!==last),n=c[Math.floor(Math.random()*c.length)];b[z]=b[n];b[n]=0;last=z;z=n}return b}
  const solved=b=>b.every((v,i)=>v===(i===15?0:i+1));
- return{home:1,
+ const keep={L,on:()=>state==='play'&&!order.every(o=>doneT[o]),get:()=>({joined:L.joined,state,bd,mv,t0:t0-performance.now(),doneT,order}),set(o){({joined:L.joined,state,bd,mv,t0,doneT,order}=o);t0+=performance.now();}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,2].filter(s=>L.joined[s]);const b=scramble();for(const s of order){bd[s]=b.slice();mv[s]=0;doneT[s]=0}t0=performance.now();res=null;state='play'}return}
    for(const s of order){if(doneT[s])continue;const q=toLocal(s,p),b=B(),c=b/4,x=Math.floor((q.x+b/2)/c),y=Math.floor((q.y-cy()+b/2)/c);if(x<0||x>3||y<0||y>3)continue;
     const i=y*4+x,z=bd[s].indexOf(0),zx=z%4,zy=z>>2;if(Math.abs(zx-x)+Math.abs(zy-y)!==1){beep(150,.04);return}bd[s][z]=bd[s][i];bd[s][i]=0;mv[s]++;beep(500,.03,'triangle');
@@ -2049,7 +2157,8 @@ function Flood(){const L=Lobby(1,[0,2]),N=12,MAX=22,FC=['#ef4444','#3b82f6','#fa
  const B=()=>U()*.3,cy=()=>-U()*.265,btnL=i=>({x:(i-2.5)*U()*.062,y:-U()*.055,r:U()*.026});
  function flood(b,c){const o=b[0];if(o===c)return false;const st=[0],seen=new Set([0]);while(st.length){const i=st.pop();b[i]=c;const x=i%N,y=Math.floor(i/N);for(const[nx,ny]of[[x+1,y],[x-1,y],[x,y+1],[x,y-1]]){if(nx<0||ny<0||nx>=N||ny>=N)continue;const j=ny*N+nx;if(!seen.has(j)&&b[j]===o){seen.add(j);st.push(j)}}}return true}
  const full=b=>b.every(v=>v===b[0]);
- return{home:1,
+ const keep={L,on:()=>state==='play'&&!order.every(o=>done[o]),get:()=>({joined:L.joined,state,bd,mv,done,order}),set(o){({joined:L.joined,state,bd,mv,done,order}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,2].filter(s=>L.joined[s]);const b=Array.from({length:N*N},()=>Math.floor(Math.random()*6));for(const s of order){bd[s]=b.slice();mv[s]=0;done[s]=0}res=null;state='play'}return}
    for(const s of order){if(done[s])continue;const q=toLocal(s,p);for(let i=0;i<6;i++){const c=btnL(i);if(Math.hypot(q.x-c.x,q.y-c.y)<c.r*1.3){if(flood(bd[s],i)){mv[s]++;beep(400+i*80,.06,'triangle');if(full(bd[s])){done[s]=1;beep(1046,.3,'triangle')}else if(mv[s]>=MAX){done[s]=2;beep(150,.3)}
        if(order.every(o=>done[o])){setTimeout(()=>{if(state==='play'){state='join';const sc=[0,0,0,0];for(const o of order)sc[o]=done[o]===1?MAX+1-mv[o]:0;res=results(L,sc,'Punkte')}},1800)}}return}}}},
@@ -2147,7 +2256,8 @@ function Marbles(){const L=Lobby(1),TOTAL=50,DUR=90,DIR=[[0,1],[-1,0],[0,-1],[1,
  const tipPos=(s,e)=>{const h=headPos(s),a=ar();return{x:h.x-DIR[s][0]*a.R*.62*e,y:h.y-DIR[s][1]*a.R*.62*e}};
  function spawn(n){const a=ar(),u=U();for(let i=0;i<n&&left>0;i++,left--){const ang=Math.random()*Math.PI*2,sp=u*(.17+Math.random()*.13);
   mb.push({x:a.x+Math.cos(ang)*u*.02,y:a.y+Math.sin(ang)*u*.02,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,gold:Math.random()<.08,c:MC[Math.floor(Math.random()*MC.length)],fly:null})}}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,mb,score,left,spawnT,sn,pop,endT,time}),set(o){({joined:L.joined,state,mb,score,left,spawnT,sn,pop,endT,time}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];mb=[];left=TOTAL;spawnT=0;time=DUR;sn=[0,1,2,3].map(()=>({t:0,cd:0}));pop=[];res=null;endT=0;state='play'}return}
    const a=ar();if(Math.hypot(p.x-a.x,p.y-a.y)<a.R)return;const s=nearestSeat(p,k=>L.joined[k]);if(s<0)return;const f=sn[s];if(f.cd>0)return;f.t=.3;f.cd=.45;beep(260+s*50,.05,'square',.05)},
   update(dt){pop=pop.filter(q=>(q.t-=dt)>0);if(state!=='play')return;const a=ar(),u=U(),mr=u*.022;time-=dt;
@@ -2193,7 +2303,8 @@ function Guess(){const L=Lobby(2),RT=75,PC=['#111827','#ef4444','#3b82f6','#16a3
   const cl=q(u*.045,u*.04);ui.push({k:'clr',x:cl.x,y:cl.y,a:cl.a,w:u*.12,h:u*.055,label:'Löschen',col:'#e5e7eb'});
   const others=order.filter(o=>o!==s);others.forEach((o,i)=>{const b=q(u*.115,u*.02+i*u*.14);ui.push({k:'got',o,x:b.x,y:b.y,a:b.a,w:u*.13,h:u*.065,label:`${NAME[o]} hat's!`,col:COL[o]})});
   const sk=q(u*.045,u*.2);ui.push({k:'skip',x:sk.x,y:sk.y,a:sk.a,w:u*.13,h:u*.055,label:'Aufgeben',col:'#9ca3af'})}
- return{home:1,init:mk,resize:mk,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,order,di,turnNo,turns,word,ph,time,score,used,pc,revealT,lastG,img:layer}),set(o){({joined:L.joined,state,order,di,turnNo,turns,word,ph,time,score,used,pc,revealT,lastG}=o);layerIn(layer,lc,o.img);}};
+ return{home:1,keep,init:mk,resize:mk,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);score=[0,0,0,0];used=[];di=0;turnNo=0;turns=order.length*2;res=null;state='play';if(!lc)mk();startTurn()}return}
    buildUI();for(const b of ui){const hit=b.r?Math.hypot(p.x-b.x,p.y-b.y)<b.r*1.35:btnHit(b,p);if(!hit)continue;
     if(b.k==='go'){ph='draw';time=RT;beep(660,.08)}else if(b.k==='peek')peek.add(p.id);else if(b.k==='col'){pc=b.i;beep(500+b.i*60,.04)}else if(b.k==='clr'){lc.clearRect(0,0,W,H);beep(300,.1)}
@@ -2222,7 +2333,8 @@ function Flies(){const L=Lobby(1),DUR=45;let state='join',fl=[],score=[0,0,0,0],
  function add(){const u=U(),k=Math.random(),type=k<.14?'bee':k<.22?'gold':'fly',side=Math.floor(Math.random()*4);let x=Math.random()*W,y=Math.random()*H;
   if(side===0)x=-u*.04;else if(side===1)x=W+u*.04;else if(side===2)y=-u*.04;else y=H+u*.04;const prog=(DUR-time)/DUR;
   fl.push({x,y,a:Math.atan2(H/2-y,W/2-x)+(Math.random()-.5),sp:u*(type==='gold'?.42:.24+Math.random()*.1)*(1+prog*.7),type,turn:0,life:5+Math.random()*4,rest:0,wing:Math.random()*7})}
- return{home:1,
+ const keep={rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,fl,score,time,fx,spawnT}),set(o){({joined:L.joined,state,fl,score,time,fx,spawnT}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];fl=[];fx=[];time=DUR;spawnT=0;res=null;state='play'}return}const u=U();
    for(let i=fl.length-1;i>=0;i--){const f=fl[i];if(Math.hypot(p.x-f.x,p.y-f.y)<u*.055){const s=nearestSeat(p,k=>L.joined[k]);if(s<0)return;const v=f.type==='gold'?3:f.type==='bee'?-2:1;score[s]=Math.max(0,score[s]+v);
      fx.push({x:f.x,y:f.y,t:.8,v,c:COL[s]});fl.splice(i,1);if(v<0)beep(140,.25,'sawtooth',.08);else beep(v>1?1200:700,.07,'square',.07);return}}
@@ -2261,7 +2373,8 @@ function Spot(){const L=Lobby(1),ROUNDS=3,ND=5,RT=90,OC=['#ef4444','#3b82f6','#f
    ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=p*.004}
   ctx.restore();ctx.strokeStyle='#fff';ctx.lineWidth=p*.02;ctx.strokeRect(x0,y0,p,p);
   diffs.forEach((d,i)=>{const f=found[s].includes(i);if(!f&&!show)return;ctx.strokeStyle=f?COL[s]:'rgba(255,255,255,.9)';ctx.lineWidth=p*.018;ctx.setLineDash(f?[]:[p*.02,p*.015]);ctx.beginPath();ctx.arc(x0+d.x*p,y0+d.y*p,d.r*p,0,7);ctx.stroke();ctx.setLineDash([])})}
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,ph,A,B,diffs,bgc,found,score,lock,round,time,showT,miss,rw}),set(o){({joined:L.joined,state,ph,A,B,diffs,bgc,found,score,lock,round,time,showT,miss,rw}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){score=[0,0,0,0];round=0;res=null;state='play';scene()}return}if(ph!=='find')return;const pp=P();
    for(let s=0;s<4;s++){if(!L.joined[s])continue;const q=toLocal(s,p);for(let j=0;j<2;j++){const rx=(q.x-(cx(j)-pp/2))/pp,ry=(q.y-(cy()-pp/2))/pp;if(rx<0||rx>1||ry<0||ry>1)continue;
      if(lock[s]>0)return;const i=diffs.findIndex((d,k)=>!found[s].includes(k)&&Math.hypot(d.x-rx,d.y-ry)<d.r*1.15);
@@ -2301,7 +2414,8 @@ function Backgammon(){const P=[0,2];let b,bar,off,turn,dice,used,rolled,sel,win,
  function hit(p){const g=geo();if(p.y<g.y0||p.y>g.y0+g.bh)return null;if(p.x>g.tx&&p.x<g.tx+g.tw)return 24;if(Math.abs(p.x-g.bx)<g.pw/2)return -1;
   const rel=Math.floor((p.x-g.x0)/g.pw);if(rel<0||rel>12)return null;const c=rel>6?rel-1:rel;return p.y<g.y0+g.bh/2?12+c:11-c}
  const diceAt=g=>({x:g.x0+10*g.pw,y:g.y0+g.bh/2});
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({b,bar,off,turn,dice,used,rolled,sel,win,lm,anim,shown,msg,msgT,passT,starter}),set(o){({b,bar,off,turn,dice,used,rolled,sel,win,lm,anim,shown,msg,msgT,passT,starter}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const x of btns)if(btnHit(x,p)){starter=1-starter;reset();beep(660)}return}if(anim>0||passT>0)return;const g=geo();
    if(!rolled){const d=diceAt(g);if(Math.abs(p.x-d.x)<g.pw*1.6&&Math.abs(p.y-d.y)<g.pw*.9){const a=1+Math.floor(Math.random()*6),c=1+Math.floor(Math.random()*6);dice=a===c?[a,a,a,a]:[a,c];rolled=true;anim=.5;beep(500,.05,'square',.05)}return}
    const h=hit(p);if(h===null){sel=bar[turn]&&lm.some(m=>m[0]<0)?-1:null;return}
@@ -2346,7 +2460,8 @@ function Mancala(){const P=[0,2],SC=['#f87171','#60a5fa','#facc15','#4ade80','#c
   if(i===store(p)){if(!finish()){msg='Im Schatz gelandet – nochmal!';msgT=1.6;beep(880,.12,'triangle')}return}
   if(mine(p,i)&&a[i]===1&&a[12-i]>0){const n=a[12-i]+1;a[store(p)]+=n;a[i]=0;a[12-i]=0;msg=`${NAME[P[p]]} schnappt sich ${n} Steine!`;msgT=1.8;beep(1046,.2,'triangle')}
   if(!finish())turn=1-turn}
- return{home:1,init:reset,
+ const keep={on:()=>!win,get:()=>({a,turn,hand,stepT,win,msg,msgT,starter,lastI}),set(o){({a,turn,hand,stepT,win,msg,msgT,starter,lastI}=o);}};
+ return{home:1,keep,init:reset,
   down(p){if(win){for(const x of btns)if(btnHit(x,p)){starter=1-starter;reset();beep(660)}return}if(hand)return;const g=geo();
    for(let i=0;i<14;i++){if(!mine(turn,i))continue;const q=pos(g,i);if(Math.hypot(p.x-q.x,p.y-q.y)<g.pr*1.2){if(!a[i]){beep(150,.05);return}hand={p:turn,i,n:a[i]};a[i]=0;stepT=.05;beep(500,.05);return}}},
   update(dt){msgT=Math.max(0,msgT-dt);if(!hand)return;stepT-=dt;if(stepT>0)return;stepT=.17;let i=hand.i;do i=(i+1)%14;while(i===store(1-hand.p));hand.i=i;a[i]++;hand.n--;beep(400+(i%7)*60,.03,'triangle',.06);if(hand.n<=0)land(i)},
@@ -2375,7 +2490,8 @@ function sudokuGen(holes){const g=Array(81).fill(0);
 function Sudoku(){const L=Lobby(1,[0,2]),LV=[['Leicht',34],['Mittel',44],['Schwer',52]];let state='join',lv=0,puz=null,sol=null,cur=[],sel=[-1,-1,-1,-1],err=[0,0,0,0],flash=[null,null,null,null],doneT=[0,0,0,0],order=[],t0=0,res=null,lvB=[];
  const B=()=>U()*.38,bx=()=>-U()*.09,by=()=>-U()*.255,K=()=>U()*.058,kx=()=>bx()+B()/2+U()*.035,ky=()=>by()-K()*1.5;
  function finished(s){return cur[s].every((v,i)=>v===sol[i])}
- return{home:1,
+ const keep={L,on:()=>state==='play'&&!order.every(o=>doneT[o]),get:()=>({joined:L.joined,state,lv,puz,sol,cur,sel,err,flash,doneT,order,t0:t0-performance.now()}),set(o){({joined:L.joined,state,lv,puz,sol,cur,sel,err,flash,doneT,order,t0}=o);t0+=performance.now();}};
+ return{home:1,keep,
   down(p){if(state==='join'){for(let i=0;i<3;i++)if(lvB[i]&&btnHit(lvB[i],p)){lv=i;beep(600,.05);return}
     if(L.down(p)){order=[0,2].filter(s=>L.joined[s]);const g=sudokuGen(LV[lv][1]);puz=g.puz;sol=g.sol;for(const s of order){cur[s]=puz.slice();sel[s]=-1;err[s]=0;flash[s]=null;doneT[s]=0}t0=performance.now();res=null;state='play'}return}
    for(const s of order){if(doneT[s])continue;const q=toLocal(s,p),b=B(),c=b/9,x=Math.floor((q.x-bx()+b/2)/c),y=Math.floor((q.y-by()+b/2)/c);
@@ -2421,7 +2537,8 @@ function WordSearch(){const L=Lobby(1),N=9,NW=7,DUR=180,DIRS=[[1,0],[0,1],[1,1],
  function line(d){let dx=d.x1-d.x0,dy=d.y1-d.y0;if(!dx&&!dy)return[[d.x0,d.y0]];const a=Math.round(Math.atan2(dy,dx)/(Math.PI/4))*(Math.PI/4),ux=Math.round(Math.cos(a)),uy=Math.round(Math.sin(a));let len=Math.max(Math.abs(dx),Math.abs(dy));
   while(len>0&&(d.x0+ux*len<0||d.x0+ux*len>=N||d.y0+uy*len<0||d.y0+uy*len>=N))len--;const out=[];for(let i=0;i<=len;i++)out.push([d.x0+ux*i,d.y0+uy*i]);return out}
  function finish(){state='join';res=results(L,score,'Punkte');beep(988,.4,'triangle')}
- return{home:1,
+ const keep={rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,grid,words,theme,found,score,time,first,flash}),set(o){({joined:L.joined,state,grid,words,theme,found,score,time,first,flash}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){build();found=[[],[],[],[]];score=[0,0,0,0];time=DUR;first=-1;drag.clear();res=null;state='play'}return}
    for(let s=0;s<4;s++){if(!L.joined[s]||found[s].length>=words.length)continue;const c=cellAt(s,p);if(c.in){drag.set(p.id,{s,x0:c.x,y0:c.y,x1:c.x,y1:c.y});beep(500,.02);return}}},
   move(p){const d=drag.get(p.id);if(!d)return;const c=cellAt(d.s,p);d.x1=Math.max(0,Math.min(N-1,c.x));d.y1=Math.max(0,Math.min(N-1,c.y))},
@@ -2533,7 +2650,8 @@ function ColorSwitch(){const L=Lobby(2);
   else if(c.v==='F'){give(nx,4);say(nx,'+4 Karten und aussetzen!');step(2)}
   else step(1)}
  function lift(s,i){return s===cur()&&reveal&&state==='play'&&!pick&&wait<=0&&(drawn<0?ok(hand[s][i]):i===drawn)?U()*.022:0}
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,deck,pile,hand,order,turn,dir,color,drawn,pick,reveal,msg,mt,fly,wait,last,spin}),set(o){({joined:L.joined,state,deck,pile,hand,order,turn,dir,color,drawn,pick,reveal,msg,mt,fly,wait,last,spin}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p))start();return}
    for(const b of btns)if(lhit(b,p)){b.act(p);return}
    if(pick||wait>0)return;const s=cur();
@@ -2614,7 +2732,8 @@ function Phase10(){const L=Lobby(2);
   if(c.v==='A'){const n=order.length,nx=order[(turn+1)%n];skip.add(nx)}if(!hand[s].length){endRound(s);return}next()}
  function drawFrom(s,fromPile){let c;if(fromPile){if(top().v==='A'){SFX.bad();say(s,'Aussetzen-Karten darf man nicht nehmen');return}c=pile.pop()}else c=take();hand[s].push(c);sortH(s);stage='play';reveal=true;
   const o=fromLocal(s,0,yc());fly.push({c:fromPile?c:null,kind:'e',x0:W/2+(fromPile?DX():-DX()),y0:H/2,a0:SEAT_ANG[s],x1:o.x,y1:o.y,a1:SEAT_ANG[s],w:cw(),h:ch(),t:0});SFX.draw()}
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,NPH,deck,pile,hand,laid,ph,pts,order,turn,dealer,stage,sel,msg,mt,fly,skip,rinfo,reveal}),set(o){({joined:L.joined,state,NPH,deck,pile,hand,laid,ph,pts,order,turn,dealer,stage,sel,msg,mt,fly,skip,rinfo,reveal}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);state='setup';res=null}return}
    for(const b of btns)if(lhit(b,p)){b.act(p);return}
    if(state!=='play')return;const s=cur(),u=U();
@@ -2690,7 +2809,8 @@ function Writing(){const L=Lobby(1),N=10,EMO=`"Segoe UI Emoji","Apple Color Emoj
  function solved(pl){pl.okT=1.1;if(!pl.wrong)pl.stars++;SFX.ok()}
  function wrong(pl){pl.wrong++;pl.err++;pl.flash=.5;SFX.bad()}
  const area=s=>({len:Math.min(stripLen(s),U()*.78),u:U()});
- return{home:1,
+ const keep={L,on:()=>state==='play',get:()=>({joined:L.joined,state,P}),set(o){({joined:L.joined,state,P}=o);}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p)){P=[];for(let s=0;s<4;s++)P[s]=L.joined[s]?{state:'pick',k:0,i:0,stars:0,err:0,seen:new Set(),t:null,wrong:0,flash:0,okT:0}:null;res=null;state='play'}return}
    for(const b of btns)if(lhit(b,p)){b.act(p);return}},
   update(dt){if(state!=='play')return;for(let s=0;s<4;s++){const pl=P[s];if(!pl)continue;pl.flash=Math.max(0,pl.flash-dt);if(pl.okT>0){pl.okT-=dt;if(pl.okT<=0){pl.i++;if(pl.i>=N){pl.state='done';tune([523,659,784,1046],.11)}else newTask(pl)}}}
@@ -2827,7 +2947,8 @@ function CityBaron(){const L=Lobby(2);
  function start(){order=[0,1,2,3].filter(s=>L.joined[s]);for(const s of order){money[s]=1500;pos[s]=0;jail[s]=0;free[s]=0;out[s]=0}own.fill(-1);hs.fill(0);decks={ch:shuffle(SB_CH),co:shuffle(SB_CO)};turn=Math.floor(Math.random()*order.length);stage='roll';dbl=0;again=false;note='';act=null;mv=null;info=null;fx=[];res=null;t0=performance.now();state='play';SFX.ok()}
  function cHit(p){const a=SEAT_ANG[cur()],dx=p.x-W/2,dy=p.y-H/2,c=Math.cos(a),s=Math.sin(a);return{x:dx*c+dy*s,y:-dx*s+dy*c}}
  function tokenXY(s,i){const r=frect(i),{fw}=geo(),k=order.indexOf(s),ox=((k%2)-.5)*fw*.46,oy=(Math.floor(k/2)-.5)*fw*.46;return{x:r.x+ox,y:r.y+oy}}
- return{home:1,dpr:3,
+ const keep={L,on:()=>state!=='join',get:()=>({joined:L.joined,state,order,turn,money,pos,jail,free,out,own,hs,stage,dice,shown,rollT,dbl,again,mv,act,note,fx,info,limit,t0:t0-performance.now(),decks,last}),set(o){({joined:L.joined,state,order,turn,money,pos,jail,free,out,own,hs,stage,dice,shown,rollT,dbl,again,mv,act,note,fx,info,limit,t0,decks,last}=o);t0+=performance.now();}};
+ return{home:1,keep,dpr:3,
   down(p){if(state==='join'){if(L.down(p)){order=[0,1,2,3].filter(s=>L.joined[s]);state='setup'}return}
    for(const b of sb)if(lhit(b,p)){b.act();return}if(state==='setup')return;
    const q=cHit(p);for(const b of cb)if(!b.dis&&btnHit(b,q)){b.act();SFX.click();return}
@@ -2959,7 +3080,8 @@ function SnailWar(){const L=Lobby(2),K=.5,NAMES=['Rudi','Lotte','Bruno','Mimi','
   {k:'l',x:u*.22,y,w:u*.14,h,a:0,label:'◀',col:'#fff'},{k:'r',x:u*.38,y,w:u*.14,h,a:0,label:'▶',col:'#fff'},{k:'j',x:u*.57,y,w:u*.2,h,a:0,label:'Springen',col:'#fde047'},
   {k:'flip',x:W/2,y,w:u*.11,h,a:0,label:'⟲',col:'rgba(255,255,255,.55)'}];
   WEP.forEach((w,i)=>b.push({k:'w'+i,x:W-u*.22-(2-i)*u*.25,y,w:u*.23,h,a:0,label:w.n+(w.lim?(t.big?' ×1':' ×0'):''),col:t.w===i?COL[t.s]:'#fff',tc:'#14202a'}));return b}
- return{home:1,init(){gen()},resize(){if(state==='join')gen()},
+ const keep={v:1,rt:1,px:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,flip,W0,H0,WL,SR,G,mask,th,sn,teams,ti,cur,proj,fx,pops,wind,timer,phase,settle,msg,msgT,clouds,endT,t0}),set(o){({joined:L.joined,state,flip,W0,H0,WL,SR,G,mask,th,sn,teams,ti,cur,proj,fx,pops,wind,timer,phase,settle,msg,msgT,clouds,endT,t0}=o);paint();}};
+ return{home:1,keep,init(){gen()},resize(){if(state==='join')gen()},
   down(p){if(state==='join'){if(L.down(p))start();return}if(state==='end'){if(endT<=0){state='join'}return}
    const q=vp(p);for(const b of panel())if(btnHit(b,q)){if(b.k==='flip'){flip=!flip;beep(600,.05);return}if(phase!=='move')return;
      if(b.k==='l'||b.k==='r'){hold.set(p.id,b.k);return}if(b.k==='j'){jump();return}const t=teams[ti],i=+b.k[1];if(WEP[i].lim&&!t.big){SFX.bad();return}t.w=i;SFX.click();return}
@@ -3170,7 +3292,8 @@ function JumpRun(){const L=Lobby(1,[0,2]);let state='join',res=null,P=[],wi=0,ti
   const jx=vw/2-U()*.17-b*.4;ctx.fillStyle=p.jumpH?COL[s]:'rgba(253,224,71,.9)';ctx.beginPath();ctx.arc(jx,y0,b*.7,0,7);ctx.fill();ctx.fillStyle='#14202a';ctx.beginPath();ctx.moveTo(jx,y0-b*.32);ctx.lineTo(jx+b*.28,y0+b*.1);ctx.lineTo(jx-b*.28,y0+b*.1);ctx.fill();ctx.globalAlpha=1;
   ctx.restore()}
  function selBtns(){const u=U();return[{x:W/2-u*.42,y:H/2,a:0,w:u*.34,h:u*.075},{x:W/2+u*.42,y:H/2,a:Math.PI,w:u*.34,h:u*.075}].map(b=>Object.assign(b,{label:`Welt ${wi+1}: ${JR_W[wi].n}  ⟳`,col:['#86efac','#c4b5fd','#fbcfe8'][wi]}))}
- return{home:1,
+ const keep={v:1,rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,P,wi,time,fx,endT,t0}),set(o){({joined:L.joined,state,P,wi,time,fx,endT,t0}=o);apply();}};
+ return{home:1,keep,
   down(p){if(state==='join'){for(const b of selBtns())if(btnHit(b,p)){wi=(wi+1)%JR_W.length;SFX.click();return}if(L.down(p))start();return}
    const c=ctlFor(p);if(!P[c.s])return;ctl.set(p.id,c);if(c.k==='j')P[c.s].jumpQ=.15;apply()},
   move(p){const c=ctl.get(p.id);if(!c||c.k!=='m')return;const n=ctlFor(p);if(n.k==='m'&&n.s===c.s){c.d=n.d;apply()}},
@@ -3259,7 +3382,8 @@ function Race3D(){const L=Lobby(1,[0,2]),SEG=200,RW=2000,CAMH=1000,DEPTH=1/Math.
  function seatOf(p){if(P[0]&&P[2])return p.y>H/2?0:2;return P[0]?0:2}
  function ctlFor(p){const s=seatOf(p),q=toLocal(s,p),vw=W,vh=P[0]&&P[2]?H/2:H,lx=q.x+vw/2,ly=q.y+vh,tb=tbtn(vw,vh);if(Math.abs(lx-tb.x)<tb.w*.6&&Math.abs(ly-tb.y)<tb.h*1.2)return{s,k:'t'};return{s,k:'m',d:lx<vw/2?-1:1}}
  function apply(){for(const s of[0,2]){if(!P[s])continue;let d=0;for(const c of ctl.values())if(c.s===s&&c.k==='m')d+=c.d;P[s].dir=Math.sign(d)}}
- return{home:1,
+ const keep={v:1,rt:1,L,on:()=>state==='play',get:()=>({joined:L.joined,state,TL,P,cpu,t0,count,time,endT,sky}),set(o){({joined:L.joined,state,TL,P,cpu,t0,count,time,endT,sky}=o);const z=P,c=cpu;build();P=z;cpu=c;apply();}};
+ return{home:1,keep,
   down(p){if(state==='join'){if(L.down(p))start();return}const c=ctlFor(p);const q=P[c.s];if(!q)return;if(c.k==='t'){if(q.turbo>=.5&&q.boost<=0&&count<=0){q.boost=2*q.turbo;q.turbo=0;tune([300,450,600,900],.05,'sawtooth',.05)}return}ctl.set(p.id,c);apply()},
   move(p){const c=ctl.get(p.id);if(!c)return;const n=ctlFor(p);if(n.k==='m'&&n.s===c.s){c.d=n.d;apply()}},
   up(p){if(ctl.delete(p.id))apply()},
@@ -3289,10 +3413,11 @@ Object.assign(ICON2,{
   ctx.fillStyle=COL[0];rr(x-s*.35,y+s*.35,s*.7,s*.32,s*.06);ctx.fill();ctx.fillStyle='rgba(30,41,59,.85)';ctx.fillRect(x-s*.22,y+s*.28,s*.44,s*.12);ctx.fillStyle='#111';ctx.fillRect(x-s*.38,y+s*.62,s*.16,s*.12);ctx.fillRect(x+s*.22,y+s*.62,s*.16,s*.12)}});
 
 // ---------- Flipper 3D mit drei Tischen (eigene Datei flipper/flipper3d.js, Quellcode in flipper/src) ----------
-function Kirmes(){let g=null,err=false,dead=false,btns=[];
- const mk=()=>{if(dead)return;try{g=window.Flipper3D.create({seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
- const load=()=>{if(window.Flipper3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='flipper/flipper3d.js?v=2';s.onload=mk;s.onerror=()=>{s.remove();err='Der Flipper konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
- return{home:1,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
+function Kirmes(){let g=null,sv=null,neu=false,err=false,dead=false,btns=[];
+ const mk=()=>{if(dead)return;try{g=window.Flipper3D.create({seat:menuRot,saved:sv,neu});sv=null}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Flipper3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='flipper/flipper3d.js?v=3';s.onload=mk;s.onerror=()=>{s.remove();err='Der Flipper konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ const keep={on:()=>g?g.running():!!sv,get:()=>g?g.save():sv,set(o){sv=o},neu(){neu=true}};
+ return{home:1,keep,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
   init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(!g)return;if(g.needSeat()){for(let s=0;s<4;s++)if(btns[s]&&btnHit(btns[s],p)){g.setSeat(s);return}return}g.down(p)},up(p){if(g)g.up(p)},update(dt){if(g)g.update(dt)},
   draw(){if(!g){bg('#45146e','#0b0628');const a=SEAT_ANG[menuRot];txt(err||'Die Flipper werden aufgebaut …',W/2,H/2,U()*(err?.032:.05),'#ffd23a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
@@ -3302,20 +3427,22 @@ function Kirmes(){let g=null,err=false,dead=false,btns=[];
 // ---------- Roulette 3D (eigene Datei roulette/roulette3d.js, Quellcode in roulette/src) ----------
 ICON2.roul=(x,y,s)=>{ctx.fillStyle='#6d2c14';ctx.beginPath();ctx.arc(x,y,s,0,7);ctx.fill();ctx.strokeStyle='#e6c266';ctx.lineWidth=s*.07;ctx.stroke();for(let i=0;i<18;i++){const a=i*Math.PI/9;ctx.fillStyle=i===0?'#0c7a43':i%2?'#b3131f':'#15130f';ctx.beginPath();ctx.moveTo(x,y);ctx.arc(x,y,s*.82,a,a+Math.PI/9+.01);ctx.fill()}
  ctx.fillStyle='#7a3416';ctx.beginPath();ctx.arc(x,y,s*.46,0,7);ctx.fill();ctx.strokeStyle='#e6c266';ctx.lineWidth=s*.05;ctx.stroke();ctx.lineWidth=s*.09;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(x-s*.28,y);ctx.lineTo(x+s*.28,y);ctx.moveTo(x,y-s*.28);ctx.lineTo(x,y+s*.28);ctx.stroke();ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x+s*.5,y-s*.4,s*.12,0,7);ctx.fill()};
-function Roulette(){let g=null,err='',dead=false;
- const mk=()=>{if(dead)return;try{g=window.Roulette3D.create({ctx,seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
- const load=()=>{if(window.Roulette3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='roulette/roulette3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Roulette konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
- return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+function Roulette(){let g=null,sv=null,neu=false,err='',dead=false;
+ const mk=()=>{if(dead)return;try{g=window.Roulette3D.create({ctx,seat:menuRot,saved:sv,neu});sv=null}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Roulette3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='roulette/roulette3d.js?v=2';s.onload=mk;s.onerror=()=>{s.remove();err='Roulette konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ const keep={nc:[1],on:()=>g?g.running():!!sv,get:()=>g?g.save():sv,set(o){sv=o},neu(){neu=true}};
+ return{home:1,keep,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
   draw(){if(g){g.draw();return}bg('#0b5a36','#03150c');const a=SEAT_ANG[menuRot];txt(err||'Der Tisch wird gedeckt …',W/2,H/2,U()*(err?.032:.05),'#ffe28a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
 
 // ---------- Purzelwelt 3D (eigene Datei purzelwelt/purzelwelt.js, Quellcode in purzelwelt/src) ----------
 ICON2.purz=(x,y,s)=>{ctx.fillStyle='#7dd3fc';rr(x-s*1.2,y-s*.95,s*2.4,s*1.9,s*.2);ctx.fill();const b=(a,c,f)=>{ctx.fillStyle=f;rr(x+a*s,y+c*s,s*.52,s*.4,s*.08);ctx.fill();ctx.fillStyle='rgba(255,255,255,.35)';rr(x+a*s,y+c*s,s*.52,s*.12,s*.06);ctx.fill()};b(-1.1,.45,'#7ccf4f');b(-.54,.45,'#ffd257');b(.02,.45,'#ff8fb8');b(.58,.45,'#a78bfa');b(.58,.02,'#38bdf8');
  ctx.fillStyle='#ff5a5f';rr(x-s*.62,y-s*.78,s*.17,s*.45,s*.07);ctx.fill();rr(x-s*.25,y-s*.78,s*.17,s*.45,s*.07);ctx.fill();rr(x-s*.75,y-s*.45,s*.82,s*.84,s*.22);ctx.fill();for(const d of[-.5,-.18]){ctx.fillStyle='#fff';ctx.beginPath();ctx.ellipse(x+d*s,y-s*.08,s*.12,s*.15,0,0,7);ctx.fill();ctx.fillStyle='#251a3a';ctx.beginPath();ctx.arc(x+d*s+s*.02,y-s*.06,s*.065,0,7);ctx.fill()}ctx.strokeStyle='#43264a';ctx.lineWidth=s*.05;ctx.lineCap='round';ctx.beginPath();ctx.arc(x-s*.34,y+s*.1,s*.11,.3,2.84);ctx.stroke()};
-function Purzel(){let g=null,err='',dead=false;
- const mk=()=>{if(dead)return;try{g=window.Purzelwelt.create({ctx,seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
- const load=()=>{if(window.Purzelwelt){setTimeout(mk,60);return}const s=document.createElement('script');s.src='purzelwelt/purzelwelt.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Purzelwelt konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
- return{home:1,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
+function Purzel(){let g=null,sv=null,neu=false,err='',dead=false;
+ const mk=()=>{if(dead)return;try{g=window.Purzelwelt.create({ctx,seat:menuRot,saved:sv,neu});sv=null}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Purzelwelt){setTimeout(mk,60);return}const s=document.createElement('script');s.src='purzelwelt/purzelwelt.js?v=2';s.onload=mk;s.onerror=()=>{s.remove();err='Purzelwelt konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ const keep={on:()=>g?g.running():!!sv,get:()=>g?g.save():sv,set(o){sv=o},neu(){neu=true}};
+ return{home:1,keep,dpr:1.5,init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(g)g.down(p)},move(p){if(g)g.move(p)},up(p){if(g)g.up(p)},update(){if(g)g.update()},
   draw(){if(g){g.draw();return}bg('#5b3fc4','#1b1040');const a=SEAT_ANG[menuRot];txt(err||'Die Purzel wachen auf …',W/2,H/2,U()*(err?.032:.05),'#ffd84a',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600)}}}
 
@@ -3323,10 +3450,11 @@ function Purzel(){let g=null,err='',dead=false;
 Object.assign(ICON2,{slot(x,y,s){ctx.fillStyle='#c8ccd2';rr(x-s*1.0,y-s*1.05,s*2,s*2.1,s*.14);ctx.fill();ctx.fillStyle='#c0160f';ctx.fillRect(x-s*.88,y-s*.92,s*1.76,s*1.45);
   for(const[dx,dy]of[[0,.12],[-.42,-.16],[.42,-.16]]){ctx.fillStyle='#f4f1e8';ctx.strokeStyle='#c8a052';ctx.lineWidth=s*.05;ctx.beginPath();ctx.arc(x+dx*s,y+dy*s,s*.36,0,7);ctx.fill();ctx.stroke();ctx.fillStyle=dx?'#c2281f':'#19a7d8';for(let i=0;i<6;i++){const a=i*Math.PI/3;ctx.beginPath();ctx.arc(x+dx*s+Math.cos(a)*s*.23,y+dy*s+Math.sin(a)*s*.23,s*.055,0,7);ctx.fill()}ctx.fillStyle='#c39a48';ctx.beginPath();ctx.arc(x+dx*s,y+dy*s,s*.09,0,7);ctx.fill()}
   ctx.fillStyle='#ffc62e';ctx.beginPath();for(let i=0;i<18;i++){const a=i*Math.PI/9,q=s*(i%2?.13:.22);ctx.lineTo(x+Math.cos(a)*q,y-s*.7+Math.sin(a)*q)}ctx.fill();[-.65,-.22,.22,.65].forEach((d,i)=>{ctx.fillStyle=i%3?'#e01810':'#ffc20c';ctx.beginPath();ctx.arc(x+d*s,y+s*.77,s*.14,0,7);ctx.fill()})}});
-function Automat(){let g=null,err=false,dead=false,btns=[];
- const mk=()=>{if(dead)return;try{g=window.Automat3D.create({seat:menuRot})}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
- const load=()=>{if(window.Automat3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='automat/automat3d.js?v=1';s.onload=mk;s.onerror=()=>{s.remove();err='Der Automat konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
- return{home:1,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
+function Automat(){let g=null,sv=null,neu=false,err=false,dead=false,btns=[];
+ const mk=()=>{if(dead)return;try{g=window.Automat3D.create({seat:menuRot,saved:sv,neu});sv=null}catch(e){console.error(e);err='Dieser PC kann das 3D-Bild leider nicht anzeigen.'}};
+ const load=()=>{if(window.Automat3D){setTimeout(mk,60);return}const s=document.createElement('script');s.src='automat/automat3d.js?v=2';s.onload=mk;s.onerror=()=>{s.remove();err='Der Automat konnte nicht geladen werden. Bitte Internet prüfen.'};document.head.append(s)};
+ const keep={on:()=>g?g.running():!!sv,get:()=>g?g.save():sv,set(o){sv=o},neu(){neu=true}};
+ return{home:1,keep,dpr:1,corners:()=>!g||g.needSeat()?[0,1,2,3]:[[0,1],[1,3],[2,3],[0,2]][g.seat()],
   init(){cv.style.position='relative';cv.style.zIndex=1;load()},exit(){dead=true;cv.style.position=cv.style.zIndex='';if(g)g.destroy();g=null},
   resize(){if(g)g.resize()},down(p){if(!g)return;if(g.needSeat()){for(let s=0;s<4;s++)if(btns[s]&&btnHit(btns[s],p)){g.setSeat(s);return}return}g.down(p)},up(p){if(g)g.up(p)},update(dt){if(g)g.update(dt)},
   draw(){if(!g){bg('#5a1a0c','#140805');const a=SEAT_ANG[menuRot];txt(err||'Der Automat wird aufgehängt …',W/2,H/2,U()*(err?.032:.05),'#ffcf5c',a);if(err)txt('Zurück: Haus-Knopf 1 Sekunde halten',W/2+Math.sin(-a)*U()*.08,H/2+Math.cos(a)*U()*.08,U()*.025,'#fff',a,600);return}
@@ -3336,8 +3464,9 @@ function Automat(){let g=null,err=false,dead=false,btns=[];
 // ---------- Hauptschleife ----------
 let lastT=performance.now();
 function frame(now){const dt=Math.min(Math.max((now-lastT)/1000,0),1/30);lastT=now;
- for(const h of holds.values())if(now-h.t>1000){beep(300,.1);go(Menu);break}
- if(scene.update)scene.update(dt);ctx.setTransform(DPR,0,0,DPR,0,0);scene.draw();if(scene.home)drawHome();requestAnimationFrame(frame)}
+ for(const h of holds.values())if(h.b.neu){if(!STAND.can()){holds.clear();break}if(now-h.t>NEU_MS){STAND.restart();break}}else if(now-h.t>1000){beep(300,.1);go(Menu);break}
+ try{if(scene.update&&!STAND.paused)scene.update(dt);if(FIX){ctx.setTransform(1,0,0,1,0,0);ctx.fillStyle='#000';ctx.fillRect(0,0,cv.width,cv.height);ctx.setTransform(DPR*FIX.k,0,0,DPR*FIX.k,DPR*FIX.x,DPR*FIX.y)}else ctx.setTransform(DPR,0,0,DPR,0,0);scene.draw()}catch(e){STAND.fail(e)}
+ if(scene.home){drawHome();STAND.draw(now)}STAND.tick(now);requestAnimationFrame(frame)}
 resize();go(Menu);requestAnimationFrame(frame);
 }
 </script>
