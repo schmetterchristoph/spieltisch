@@ -54,6 +54,12 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 #par .dots{display:flex;gap:2vmin}#par .dots i{width:4vmin;height:4vmin;border-radius:50%;border:.5vmin solid #fff}#par .dots i.f{background:#ffc928;border-color:#ffc928}#par .dots.bad i{border-color:#ef4444}
 #par .pad{display:grid;grid-template-columns:repeat(3,13vmin);gap:1.6vmin}#par .pad button{height:11vmin;font-size:5vmin}#par .pad button.x{background:rgba(255,255,255,.15);color:#fff}
 #par .msg{background:#ffc928;color:#14202a;border-radius:1.4vmin;padding:1.2vmin 1.8vmin;margin:0}
+#par .code{font:900 7vmin/1.1 Consolas,"Courier New",monospace;letter-spacing:.4vmin;background:#071d21;border-radius:1.8vmin;padding:2vmin 3vmin;text-align:center;user-select:text}#par .zeit{background:rgba(0,0,0,.22);border-radius:2vmin;padding:1.6vmin 2vmin}#par ol{margin:0;padding-left:1.4em}#par li{margin-bottom:1vmin}
+#zeit{position:fixed;inset:0;display:none;z-index:6;background:radial-gradient(circle at 50% 45%,#1d3f63,#0a1626);color:#fff;font:800 4vmin/1.3 "Segoe UI",Arial,sans-serif;text-align:center;touch-action:none}#zeit.on{display:block}
+#zeit .s{position:absolute;left:50%;top:50%;width:86vmin;margin:-24vmin 0 0 -43vmin;height:48vmin;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1.4vmin}
+#zeit .e{font-size:13vmin;line-height:1}#zeit h2{margin:0;font-size:7vmin}#zeit p{margin:0;font-weight:600;opacity:.85}#zeit button{font:inherit;font-size:2.4vmin;color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:1.8vmin;min-height:6vmin;padding:0 3vmin;margin-top:1.4vmin;cursor:pointer}
+#zeitInfo{position:fixed;inset:0;z-index:4;pointer-events:none}#zeitInfo div{position:absolute;left:50%;background:rgba(8,20,24,.88);color:#fff;font:800 2.8vmin/1 "Segoe UI",Arial,sans-serif;border-radius:9vmin;padding:1.6vmin 3vmin;white-space:nowrap}#zeitInfo .gross{background:#ffc928;color:#14202a;font-size:4vmin}
+#zeitInfo .u{bottom:1.6vmin;transform:translateX(-50%)}#zeitInfo .o{top:1.6vmin;transform:translateX(-50%) rotate(180deg)}#zeitInfo .menue{font-size:2.1vmin;padding:1.2vmin 1.8vmin}#zeitInfo .menue.u{left:39%;bottom:2.6vmin}#zeitInfo .menue.o{left:61%;top:2.6vmin}#zeitInfo .gross.u{bottom:12vmin}#zeitInfo .gross.o{top:12vmin}
 #ins{position:fixed;inset:0;display:none;z-index:6;background:rgba(3,14,16,.75);place-items:center}#ins.on{display:grid}
 #ins .bx{max-width:80vmin;background:#0f3b3c;color:#fff;font:600 clamp(16px,2.4vmin,26px)/1.4 "Segoe UI",Arial,sans-serif;border-radius:3vmin;padding:3vmin 3.6vmin;box-shadow:0 2vmin 6vmin rgba(0,0,0,.5)}
 #ins h2{margin:0 0 1.4vmin;font-size:4vmin}#ins p{margin:0 0 1.4vmin}#ins b{color:#ffc928}#ins button{font:inherit;font-weight:800;border:0;border-radius:1.8vmin;min-height:7vmin;padding:0 3vmin;background:#fff;color:#14202a;cursor:pointer;margin-top:1vmin}
@@ -61,7 +67,7 @@ canvas{display:block;width:100vw;height:100vh;touch-action:none}
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="ins"></div><div id="mus"></div><div id="par"></div><div id="musEmbed"></div>
+<div id="ins"></div><div id="mus"></div><div id="zeit"></div><div id="zeitInfo"></div><div id="par"></div><div id="musEmbed"></div>
 <script>
 // Installieren: Knopf oben links im Menü. Edge/Chrome melden per beforeinstallprompt, dass die App installierbar ist.
 window.APP=(()=>{let ev=null;const box=document.getElementById('ins');
@@ -84,6 +90,7 @@ window.APP=(()=>{let ev=null;const box=document.getElementById('ins');
  return{install,update,isApp,ready:()=>!!ev}})();
 </script>
 
+<script src="zeit/zeit.js?v=1"></script>
 <script>
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
@@ -142,7 +149,8 @@ function drawHome(){const now=performance.now();for(const b of homeBtns()){let p
  ctx.beginPath();ctx.moveTo(b.x-s*1.1,b.y-s*.05);ctx.lineTo(b.x,b.y-s*1.05);ctx.lineTo(b.x+s*1.1,b.y-s*.05);ctx.moveTo(b.x-s*.75,b.y-s*.3);ctx.lineTo(b.x-s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y+s*.85);ctx.lineTo(b.x+s*.75,b.y-s*.3);ctx.stroke()}
  if(prog>0){ctx.strokeStyle=COL[2];ctx.lineWidth=b.r*.2;ctx.beginPath();ctx.arc(b.x,b.y,b.r*1.08,-Math.PI/2,-Math.PI/2+Math.min(prog,1)*Math.PI*2);ctx.stroke()}ctx.restore()}}
 
-function go(S,neu){holds.clear();STAND.save();if(scene&&scene.exit)scene.exit();scene=S();const o=STAND.open(S,neu);FIX=o&&scene.keep.px&&(o.W!==innerWidth||o.H!==innerHeight)?{W:o.W,H:o.H}:null;resize();if(scene.init)scene.init();if(o)STAND.put(o)}
+let SPIEL=null; // läuft gerade (für die Handy-App)
+function go(S,neu){SPIEL=S;holds.clear();STAND.save();if(scene&&scene.exit)scene.exit();scene=S();const o=STAND.open(S,neu);FIX=o&&scene.keep.px&&(o.W!==innerWidth||o.H!==innerHeight)?{W:o.W,H:o.H}:null;resize();if(scene.init)scene.init();if(o)STAND.put(o)}
 
 // ---------- Spielstände: beim Schließen sichern, beim Öffnen weiterspielen ----------
 // Jedes Spiel nennt in „keep“ seine Zustandswerte: on() = läuft gerade ein Spiel, get()/set() = Werte lesen/zurückschreiben,
@@ -480,7 +488,7 @@ const PAR=(()=>{
  const LS='spieltisch.eltern',el=document.getElementById('par');let cfg={pin:'',off:[]};
  try{Object.assign(cfg,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
  const save=()=>{try{localStorage.setItem(LS,JSON.stringify(cfg))}catch(e){}};
- let view=null,entry='',bad=false,msg='',icons={};
+ let view=null,entry='',bad=false,msg='',icons={},falsch=0,gesperrt=0;
  const isOff=g=>cfg.off.includes(g.n);
  const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
  function iconURL(g){if(icons[g.n])return icons[g.n];const c=document.createElement('canvas');c.width=c.height=120;const keep=ctx;
@@ -490,31 +498,34 @@ const PAR=(()=>{
   return `<div class="pin"><p>${neu?'Lege eine 4-stellige Eltern-PIN fest':'Eltern-PIN eingeben'}</p>
    <div class="dots${bad?' bad':''}">${[0,1,2,3].map(i=>`<i class="${i<entry.length?'f':''}"></i>`).join('')}</div>
    <div class="pad">${[1,2,3,4,5,6,7,8,9].map(n=>`<button data-n="${n}">${n}</button>`).join('')}<button class="x" data-a="close">✕</button><button data-n="0">0</button><button class="x" data-a="del">⌫</button></div>
-   <p class="hint">${neu?'Merk sie dir gut. Damit kommst du ab jetzt in den Eltern-Bereich.':(bad?'Falsche PIN. ':'')+'PIN vergessen? Am PC mit Tastatur Strg + Umschalt + E drücken.'}</p></div>`}
+   <p class="hint">${neu?'Merk sie dir gut. Damit kommst du ab jetzt in den Eltern-Bereich.':(bad?(gesperrt>Date.now()?'Zu oft falsch. Bitte eine Minute warten. ':'Falsche PIN. '):'')+'PIN vergessen? Am PC mit Tastatur Strg + Umschalt + E drücken.'}</p></div>`}
  function vList(){const pl=g=>esc((g.p||'').replace(/\s*·\s*13\+/,'')),
    tile=(g,i)=>`<button class="g${isOff(g)?' off':''}" data-g="${i}" style="background:${g.c}"><img alt="" src="${iconURL(g)}"><span>${esc(g.n)}</span><small>${pl(g)}</small><i>${isOff(g)?'+':'−'}</i></button>`,
    on=GAMES.map((g,i)=>[g,i]).filter(([g])=>!isOff(g)),off=GAMES.map((g,i)=>[g,i]).filter(([g])=>isOff(g));
   return `${msg?`<p class="msg">${esc(msg)}</p>`:''}
+  ${ZEIT.elternHTML()}
   <h3>Im Menü für die Kinder (${on.length}) <small>· mit <b class="mi">−</b> entfernen</small></h3>
   <div class="grid">${on.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Noch kein Spiel. Unten mit <b>+</b> hinzufügen.</p>'}</div>
   <h3>Nicht im Menü (${off.length}) <small>· mit <b class="pl">+</b> hinzufügen</small></h3>
   <div class="grid">${off.map(([g,i])=>tile(g,i)).join('')||'<p class="hint">Alle Spiele sind im Menü.</p>'}</div>
   <div class="bar" style="margin-top:auto"><button data-a="all">Alle hinzufügen</button><button data-a="none">Alle entfernen</button><button data-a="pin">PIN ändern (jetzt: ${esc(cfg.pin)})</button>${MUSIK_AN?'<button data-a="music">♪ Musik einrichten</button>':''}<span style="flex:1"></span><button data-a="close" style="background:#ffc928;color:#14202a">✓ Fertig</button></div>`}
  function render(){if(!view)return;const keepScroll=(el.querySelector('.main')||{}).scrollTop||0;
-  el.innerHTML=`<div class="bx"><header><h2>🔒 Eltern-Bereich</h2><button data-a="close">✕ Schließen</button></header><div class="main">${view==='pin'||view==='newpin'?vPin():vList()}</div></div>`;
+  el.innerHTML=`<div class="bx"><header><h2>🔒 Eltern-Bereich</h2><button data-a="close">✕ Schließen</button></header><div class="main">${view==='pin'||view==='newpin'?vPin():view==='handy'?ZEIT.handyHTML():vList()}</div></div>`;
   place();const m=el.querySelector('.main');if(m&&view==='list')m.scrollTop=keepScroll}
  function show(direct){entry='';bad=false;msg='';view=direct?'list':'pin';el.classList.add('on');render()}
  function hide(){view=null;el.classList.remove('on');el.innerHTML='';menuPage=0}
  function digit(n){if(entry.length>=4)return;entry+=n;bad=false;beep(600+entry.length*80,.04);
   if(entry.length<4){render();return}
   if(view==='newpin'||!cfg.pin){cfg.pin=entry;save();msg=`Neue PIN gespeichert: ${entry}`;view='list';render();return}
-  if(entry===cfg.pin){view='list';render();return}
+  if(entry===cfg.pin&&gesperrt<=Date.now()){falsch=0;view='list';render();return}
+  if(gesperrt<=Date.now()&&++falsch>=5){falsch=0;gesperrt=Date.now()+60000}
   bad=true;beep(200,.2);render();setTimeout(()=>{entry='';render()},500)}
  el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
   if(d.n!=null)return digit(d.n);
   if(d.a==='del'){entry=entry.slice(0,-1);bad=false;return render()}
   if(d.a==='close')return hide();
   if(d.g!=null){const g=GAMES[+d.g];cfg.off=isOff(g)?cfg.off.filter(n=>n!==g.n):[...cfg.off,g.n];save();msg=isOff(g)?`„${g.n}“ entfernt.`:`„${g.n}“ hinzugefügt.`;beep(isOff(g)?300:800,.05);return render()}
+  if(d.z){msg=ZEIT.knopf(d.z)||'';view=d.z==='handy'||d.z==='trennen?'?'handy':'list';return render()}
   if(d.a==='all'){cfg.off=[];msg='Alle Spiele sind im Menü.'}
   else if(d.a==='none'){cfg.off=GAMES.map(g=>g.n);msg='Alle entfernt. Jetzt die gewünschten Spiele mit + hinzufügen.'}
   else if(d.a==='pin'){view='newpin';entry='';bad=false;msg=''}
@@ -523,8 +534,60 @@ const PAR=(()=>{
  el.addEventListener('pointerdown',e=>{if(e.target===el)hide()});
  addEventListener('keydown',e=>{if(e.ctrlKey&&e.shiftKey&&(e.key==='E'||e.key==='e')){e.preventDefault();show(true)}});
  addEventListener('resize',place);
- return{show,hide,get open(){return !!view},visible:()=>GAMES.filter(g=>!isOff(g))};
+ return{show,hide,neu(){if(view==='list'||view==='handy')render()},get pin(){return !!cfg.pin},get open(){return !!view},visible:()=>GAMES.filter(g=>!isOff(g))};
 })();
+
+// ---------- Spielzeit: Zeitgrenze und Fernsteuerung per Handy-App (Regeln und Verbindung in zeit/zeit.js) ----------
+// Ohne verbundenes Handy passiert hier nichts. Gezählt wird nur, wenn in den letzten 2 Minuten jemand gespielt hat.
+const ZEIT=(()=>{
+ const LS='spieltisch.zeit',Z=window.SPIELZEIT,box=document.getElementById('zeit'),info=document.getElementById('zeitInfo'),RUHE=120000;
+ let c={code:'',soll:null,tag:'',used:0},netz='aus',V=null,ber=-1e9,lt=performance.now(),grund=null,warn=null,wT=0,sicher=0,sendT=null,letzt='',trennen=false,gesehen=0,trennT=0;
+ try{Object.assign(c,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
+ if(Z)c.soll=Z.pruefen(c.soll||Z.NEU);
+ const save=()=>{try{localStorage.setItem(LS,JSON.stringify(c))}catch(e){}};
+ const an=()=>!!(Z&&c.code),L=()=>an()?Z.lage(c.soll,c.used,Date.now()):{grund:null,rest:null};
+ const aktiv=()=>!document.hidden&&performance.now()-ber<RUHE;
+ const spiel=()=>{const g=SPIEL!==Menu&&GAMES.find(g=>{try{return g.s&&g.s()===SPIEL}catch(e){}});return g?g.n:''};
+ function melden(){if(!V)return;clearTimeout(sendT);sendT=setTimeout(()=>{const l=L();V&&V.senden({art:'ist',soll:c.soll,used:Math.round(c.used),grund:l.grund,rest:l.rest==null?null:Math.round(l.rest),aktiv:aktiv()&&!l.grund,spiel:spiel()})},400)}
+ function nachricht(o){if(!o)return;if(o.art==='hallo')gesehen=Date.now();
+  if(o.art==='soll'){gesehen=Date.now();const s=Z.pruefen(o.soll);if(s.rev>c.soll.rev){c.soll=s;save();tick();PAR.neu()}}
+  melden()}
+ function start(){if(V){V.ende();V=null}if(!an()||!crypto.subtle)return;netz='aus';V=Z.verbinden(c.code,'tisch',{nachricht,netz(z){if(z===netz)return;netz=z;PAR.neu()}})}
+ const TEXT={zeit:['🌙','Spielzeit ist um','Für heute ist Schluss. Bis morgen!'],uhr:['⏰','Jetzt ist keine Spielzeit',''],sperre:['✋','Pause','Der Spieltisch macht gerade Pause.']};
+ function sperren(g){grund=g;if(!g){box.classList.remove('on');box.innerHTML='';return}
+  const lief=SPIEL!==Menu;if(lief)go(Menu); // sichert den Spielstand
+  MUS.hide&&MUS.hide();info.innerHTML='';warn=null;const[e,h,p]=TEXT[g],t=g==='uhr'?`Gespielt wird von ${c.soll.von} bis ${c.soll.bis} Uhr.`:p;
+  const s=(a,k)=>`<div class="s" style="transform:translateY(${a?-25:25}vmin) rotate(${a}rad)"><div class="e">${e}</div><h2>${h}</h2><p>${t}</p>${lief?'<p>Euer Spiel ist gespeichert.</p>':''}${k&&PAR.pin?'<button>🔒 Eltern</button>':''}</div>`;
+  box.innerHTML=s(Math.PI,0)+s(0,1);box.classList.add('on');beep(520,.2);setTimeout(()=>beep(390,.35),220)}
+ box.addEventListener('click',e=>{if(e.target.closest('button'))PAR.show()});
+ function zeigen(t,k){const h=t?`<div class="u ${k||''}">${t}</div><div class="o ${k||''}">${t}</div>`:'';if(info.innerHTML!==h)info.innerHTML=h}
+ function tick(){const n=performance.now(),dt=Math.min(5,(n-lt)/1000);lt=n;if(!an()){if(grund)sperren(null);zeigen('');return}
+  const d=Z.tag(Date.now());if(d!==c.tag){c.tag=d;c.used=0;save()}
+  try{for(const g of navigator.getGamepads())if(g&&(g.buttons.some(b=>b.pressed)||g.axes.some(a=>Math.abs(a)>.5)))ber=n}catch(e){}
+  if(!grund&&aktiv()){c.used+=dt;if(n>sicher){sicher=n+5000;save()}}
+  const l=L();if(l.grund!==grund){save();sperren(l.grund);PAR.neu()}
+  // Nur berichten, wenn ein Handy zusieht (es meldet sich alle 90 Sekunden)
+  const z=[l.grund,aktiv(),spiel(),c.soll.rev].join();if(z!==letzt){letzt=z;if(Date.now()-gesehen<200000)melden()}
+  if(l.grund)return;const m=l.rest==null?null:l.rest/60;
+  if(m==null||m>10.1)warn=null;else{const st=m<=1?1:m<=5?5:10;if(warn===null||st<warn){warn=st;wT=n+8000;beep(660,.15);setTimeout(()=>beep(880,.25),180)}}
+  if(m!=null&&n<wT&&warn)zeigen(`⏳ Noch ${Math.max(1,Math.ceil(m))} Minute${Math.ceil(m)>1?'n':''}`,'gross');else if(m!=null&&m<=1)zeigen(`⏳ ${Math.ceil(l.rest)}`);else zeigen(m!=null&&SPIEL===Menu?'⏳ Noch '+Z.dauer(l.rest):'','menue')}
+ for(const t of['pointerdown','pointermove','keydown'])addEventListener(t,()=>{ber=performance.now()},{capture:true,passive:true});
+ addEventListener('pagehide',()=>an()&&save());setInterval(tick,1000);
+ // --- Eltern-Bereich ---
+ function elternHTML(){if(!Z)return'';if(!an())return'<div class="bar zeit"><b>⏱ Spielzeit begrenzen</b><button data-z="handy" style="background:#ffc928;color:#14202a">📱 Handy verbinden</button></div>';
+  const l=L(),t=l.grund==='sperre'?'Vom Handy gesperrt':l.grund==='zeit'?'Spielzeit ist um':l.grund==='uhr'?'Außerhalb der Spielzeit':l.rest==null?'Keine Begrenzung':'Noch '+Z.dauer(l.rest);
+  return`<div class="bar zeit"><b>⏱ ${t} <small>· heute gespielt: ${Z.dauer(c.used)}</small></b>${l.rest!=null||l.grund?'<button data-z="15">+15 Min</button><button data-z="30">+30 Min</button><button data-z="frei">Heute ohne Grenze</button>':''}<button data-z="handy">📱 Handy</button></div>`}
+ const NETZ={an:'✓ Verbindung zum Internet steht',aus:'Keine Verbindung. Bitte Internet am Tisch prüfen.',voll:'Der Vermittlungsdienst nimmt heute keine Nachrichten mehr an. Morgen geht es wieder.'};
+ function handyHTML(){return`<h3>📱 Handy verbinden</h3><ol><li>Auf dem Android-Handy <b>schmetterchristoph.github.io/spieltisch/handy</b> öffnen und die App „Spielzeit“ installieren.</li><li>In der App diesen Code eingeben:</li></ol>
+  <div class="code">${Z.schoen(c.code)}</div><p class="hint">${NETZ[netz]}${Date.now()-gesehen<200000?' · Handy ist verbunden':''}</p><p class="hint">Der Code gilt auch für ein zweites Handy. Wer ihn kennt, kann die Spielzeit ändern.</p>
+  <div class="bar" style="margin-top:auto"><button data-z="trennen?">${trennen?'Wirklich trennen? Nochmal tippen':'Verbindung trennen'}</button><span style="flex:1"></span><button data-z="liste">Zurück</button></div>`}
+ function knopf(k){const j=Date.now();if(k!=='trennen?')trennen=false;
+  if(k==='handy'){if(!c.code){c.code=Z.code();c.soll=Z.pruefen(Z.NEU);c.tag=Z.tag(j);c.used=0;save();start()}return}
+  if(k==='trennen?'){if(!trennen){trennen=true;trennT=j;return}if(j-trennT<400)return;trennen=false;if(V)V.ende();V=null;c={code:'',soll:Z.pruefen(Z.NEU),tag:'',used:0};save();tick();setTimeout(()=>{PAR.hide();PAR.show(true)},0);return'Handy getrennt. Es gibt keine Zeitgrenze mehr.'}
+  if(k==='liste')return;
+  c.soll=k==='frei'?Z.neu(c.soll,j,{frei:Z.tag(j),sperre:false}):Z.plus(c.soll,c.used,j,+k);save();tick();melden();return k==='frei'?'Heute gibt es keine Grenze.':`${k} Minuten dazugegeben.`}
+ start();
+ return{elternHTML,handyHTML,knopf,tick}})();
 
 // Musik (Spotify/Sonos) vorerst ausgeblendet. Zum Wiedereinschalten auf true setzen.
 const MUSIK_AN=false;
