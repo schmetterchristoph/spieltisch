@@ -1,0 +1,13 @@
+{
+  "name": "wolkenflug-3d",
+  "private": true,
+  "type": "module",
+  "description": "Wolkenflug 3D: Flugsimulator für den Spieltisch. 'npm install && npm run build' erzeugt flug.js, 'npm run bake' rechnet die Insel neu.",
+  "scripts": {
+    "bake": "node bake/bake.mjs",
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --loader:.bin=binary --outfile=flug.js",
+    "test": "node test/flug.mjs && node test/ringe.mjs"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.24.0" }
+}

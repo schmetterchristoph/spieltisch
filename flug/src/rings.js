@@ -1,0 +1,13 @@
+// Ringstrecken: Stützpunkte [x, z, Höhe über Grund], daraus 12 Ringe mit sanften Höhenwechseln. Propellerflugzeuge fliegen nur den Abschnitt part.
+import { clamp, lerp } from './world.js';
+export const COURSES = [
+  { name: 'Küstenflug', part: [0, 0.46], sub: 'leicht · Strand und Stadt', p: [[-1500, 13800, 170], [3200, 13300, 190], [7200, 13000, 170], [11500, 12400, 200], [15500, 10800, 180], [18200, 7600, 170], [18600, 3000, 190], [16800, -1500, 200], [15600, -6200, 190]] },
+  { name: 'Alpental', part: [0.08, 0.52], sub: 'mittel · Seen und Gipfel', p: [[900, 4300, 190], [-1050, -300, 200], [600, -3300, 240], [4000, -3700, 190], [5200, -7200, 260], [1500, -9300, 300], [-3000, -8200, 320], [-7200, -6800, 320], [-9500, -3200, 280]] },
+  { name: 'Vulkaninsel', part: [0.5, 1], sub: 'schwer · rund um den Krater', p: [[-7000, 11800, 200], [-9800, 10600, 260], [-12800, 9200, 220], [-16400, 10200, 220], [-17600, 13400, 240], [-15700, 16600, 230], [-12000, 16800, 230], [-10800, 14200, 330], [-13519, 13079, 260]] },
+];
+export function rings(k, isl, jet, big) {
+  const P = COURSES[k].p, n = 12, S = [], cr = (a, b, c, d, t) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t); for (let i = 0; i < P.length - 1; i++) for (let j = 0; j < 40; j++) { const q = [P[Math.max(0, i - 1)], P[i], P[i + 1], P[Math.min(P.length - 1, i + 2)]], t = j / 40; S.push([0, 1, 2].map(a => cr(q[0][a], q[1][a], q[2][a], q[3][a], t))); } S.push(P[P.length - 1]); let L = 0; const D = S.map((s, i) => (i ? (L += Math.hypot(s[0] - S[i - 1][0], s[1] - S[i - 1][1])) : 0));
+  // Höhe: überall genug Abstand zum Boden, Steigung begrenzt
+  const y = S.map(s => { let g = 0; for (const [a, b] of [[0, 0], [180, 0], [-180, 0], [0, 180], [0, -180]]) g = Math.max(g, isl.ground(s[0] + a, s[1] + b)); return g + s[2]; }), G = jet ? 0.1 : 0.085; for (let i = 1; i < y.length; i++) y[i] = Math.max(y[i], y[i - 1] - G * (D[i] - D[i - 1])); for (let i = y.length - 2; i >= 0; i--) y[i] = Math.max(y[i], y[i + 1] - G * (D[i + 1] - D[i])); for (let r = 0; r < 12; r++) for (let i = 1; i < y.length - 1; i++) y[i] = Math.max(y[i], (y[i - 1] + y[i + 1]) / 2);
+  return Array.from({ length: n }, (_, i) => { const pt = COURSES[k].part, d = jet ? lerp(L * 0.02, L, i / (n - 1)) : lerp(L * pt[0], L * pt[1], i / (n - 1)); let j = D.findIndex(q => q >= d - 0.01); j = clamp(j, 1, S.length - 1); const t = clamp((d - D[j - 1]) / (D[j] - D[j - 1] || 1)), a = S[Math.max(0, j - 2)], b = S[Math.min(S.length - 1, j + 1)]; return { x: lerp(S[j - 1][0], S[j][0], t), z: lerp(S[j - 1][1], S[j][1], t), y: lerp(y[j - 1], y[j], t), h: Math.atan2(b[0] - a[0], -(b[1] - a[1])), r: big ? 120 : jet ? 95 : 48 }; });
+}

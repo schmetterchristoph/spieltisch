@@ -1,0 +1,11 @@
+// Prüft, dass jede Ringstrecke mit jedem Flugzeug und der einfachen Steuerung fliegbar ist: node test/ringe.mjs [Flugzeug]
+import { readFileSync } from 'fs';
+import { Island } from '../src/world.js'; import { Plane } from '../src/sim.js'; import { PLANES } from '../src/planes.js'; import { COURSES, rings } from '../src/rings.js';
+const J = JSON.parse(readFileSync(new URL('../src/insel.json', import.meta.url))), isl = await new Island(J).load(new Uint8Array(readFileSync(new URL('../src/insel.bin', import.meta.url)))); isl.build(); let bad = 0; const cl = (v, a, b) => Math.min(b, Math.max(a, v)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+PLANES.forEach((d, pi) => { if (process.argv[2] && process.argv[2] !== d.id) return; COURSES.forEach((c, k) => {
+  const R = rings(k, isl, !!d.retract, d.big), q0 = R[0], q1 = R[1], h = Math.atan2(q1.x - q0.x, -(q1.z - q0.z)), D = d.retract ? 3200 : 1100, P = new Plane(pi, isl, { easy: true, wind: 0.35 }).inAir(q0.x - Math.sin(h) * D, q0.y + 30, q0.z + Math.cos(h) * D, h, d.retract ? d.va * 1.7 : d.vc); P.thr = P.rpm = 0.6;
+  let n = 0, hit = 0, t = 0, pa, dead = '', far = 0; const free = Math.min(...R.map(q => q.y - q.r - isl.ground(q.x, q.z))); const V = d.retract ? d.va * 1.7 : d.vc;
+  while (n < 12 && t < 900) { const q = R[n], dx = q.x - P.p.x, dz = q.z - P.p.z, L = Math.hypot(dx, dz), e = wrap(Math.atan2(dx, -dz) - P.hdg); P.inp.x = cl(e * 2.2, -1, 1); P.inp.y = cl(((q.y - P.p.y) / Math.max(L, 60) - P.v.y / P.spd * 0.35) * 5, -1, 1); P.thr = cl(0.5 + (V - P.spd) * 0.06, 0, 1); for (let i = 0; i < 4; i++) P.step(); t += 4 / 120; if (P.dead) { dead = JSON.stringify(P.ev.at(-1)); break; } P.ev.length = 0;
+    const nx = Math.sin(q.h), nz = -Math.cos(q.h), a = (P.p.x - q.x) * nx + (P.p.z - q.z) * nz, r = Math.hypot(P.p.x - q.x - nx * a, P.p.y - q.y, P.p.z - q.z - nz * a); if (pa < 0 && a >= 0 && r < q.r * 9) { if (r < q.r * 1.06) hit++; else far = Math.max(far, Math.round(r)); n++; pa = undefined; } else pa = a; }
+  const ok = hit === 12 && free > 20 && !dead; if (!ok) bad++; console.log(ok ? '✓' : '✗', d.name, c.name, `${hit}/12 Ringe, ${Math.round(t)} s, kleinster Abstand Ring zum Boden ${Math.round(free)} m`, far || '', dead); }); });
+process.exit(bad ? 1 : 0);

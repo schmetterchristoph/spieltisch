@@ -1,5 +1,5 @@
 // Spieltisch: Offline-Cache. Die App kommt immer frisch aus dem Internet (ohne Browser-Zwischenspeicher), ohne Internet aus dem Cache.
-const C='spieltisch-v12',FILES=['./Spieltisch.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./flipper/flipper3d.js?v=3','./roulette/roulette3d.js?v=3','./automat/automat3d.js?v=2','./purzelwelt/purzelwelt.js?v=2','./nitro/nitro.js?v=1'];
+const C='spieltisch-v13',FILES=['./Spieltisch.html','./manifest.json','./icon-192.png','./icon-512.png','./icon-maskable-512.png','./flipper/flipper3d.js?v=3','./roulette/roulette3d.js?v=3','./automat/automat3d.js?v=2','./purzelwelt/purzelwelt.js?v=2','./nitro/nitro.js?v=1','./flug/flug.js?v=1'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(C).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k)))).then(()=>self.clients.claim()))});
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(u.origin!==location.origin||e.request.method!=='GET')return;
