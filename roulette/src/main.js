@@ -16,14 +16,14 @@ const BTN = { undo: [0.107, 0.05], clear: [0.162, 0.05], again: [0.217, 0.05], d
 export function create({ ctx, seat = 0, saved: st0 = null }) {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block;pointer-events:none;background:#050302'; document.body.append(cv);
   let sc; try { sc = new Scene(cv); } catch (e) { cv.remove(); throw e; }
-  const saved = store.get(); if (saved.q >= 0 && saved.q < QUAL.length) sc.q = saved.q; Snd.musicOn = saved.mus !== false;
-  let W = 1, H = 1, u = 1, w = 1, dead = false, state = 'lobby', t = 0, rounds = saved.rounds ?? 10, round = 1, hist = [], result = null, timer = 0, flights = [], sent = 0, dirty = true, rolled = 0;
+  const saved = store.get(); if (saved.q2 >= 0 && saved.q2 < QUAL.length) sc.q = saved.q2; Snd.musicOn = saved.mus !== false;
+  let W = 1, H = 1, u = 1, w = 1, dead = false, state = 'lobby', t = 0, rounds = saved.rounds ?? 10, round = 1, hist = [], result = null, timer = 0, flights = [], sent = 0, dirty = true, rolled = 0, sprites = null;
   const wheel = new Wheel(rand), ptr = new Map();
   const pl = [0, 1, 2, 3].map(s => ({ s, on: false, bank: 0, loan: 0, chip: 1, bets: new Map(), order: [], last: null, ready: false, idle: 0, pause: false, shown: 0, win: 0, stake: 0, note: '', noteT: 0, best: 0 }));
   wheel.hit = (k, v) => { SFX.hit(k, v); if (k === 'rest') landed(); };
 
   // ---------- Koordinaten ----------
-  function resize() { W = innerWidth; H = innerHeight; u = Math.min(W / 1.42, H); w = W / u; sc.size(W, H, u); dirty = true; }
+  function resize() { W = innerWidth; H = innerHeight; u = Math.min(W / 1.42, H); w = W / u; sc.size(W, H, u); sprites = null; dirty = true; }
   const dep = s => (s % 2 ? W : H) / u / 2;
   function world(s, x, y, z = 0) { const a = -ANG[s], c = Math.cos(a), d = Math.sin(a), q = y - dep(s), k = 1 - z / sc.D; return { x: (x * c - q * d) * k, y: (x * d + q * c) * k, z, rot: a }; } // k gleicht die Perspektive aus
   function local(s, p) { const X = (p.x - W / 2) / u, Y = (H / 2 - p.y) / u, a = -ANG[s], c = Math.cos(a), d = Math.sin(a); return { x: X * c + Y * d, y: -X * d + Y * c + dep(s) }; }
@@ -117,10 +117,12 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
   function up(p) { const k = ptr.get(p.id); ptr.delete(p.id); if (!k || !k.bet || state !== 'bet' || pl[k.s].ready) return; if (put(pl[k.s], k.bet, DENOMS[pl[k.s].chip])) SFX.chip(); }
 
   // ---------- Ablauf ----------
-  let fT = 0, fN = 0, good = 0, warm = 3, maxQ = QUAL.length - 1, prev = performance.now();
-  function perf(dt) { // Bildqualität passt sich an die Grafikleistung an
-    if (document.hidden || dt > 0.4) { fT = fN = 0; return; } if (warm > 0) { warm -= dt; return; } fT += dt; fN++; if (fT < 2) return; const ms = (fT / fN) * 1000; fT = fN = 0;
-    if (ms > 21.5 && sc.q > 0) { maxQ = sc.q - 1; sc.setQ(ms > 34 ? Math.max(0, sc.q - 2) : sc.q - 1); good = 0; warm = 1; store.set({ q: sc.q }); } else if (ms < 18.2) { if (++good >= 4 && sc.q < maxQ) { sc.setQ(sc.q + 1); good = 0; warm = 1; store.set({ q: sc.q }); } } else good = 0;
+  // Schärfe der Nahaufnahme passt sich an die Grafikleistung an. Maßstab ist der Bildtakt am ruhenden Tisch: Ein 4K-Bildschirm mit 30 Bildern je Sekunde ist kein Zeichen für zu wenig Leistung.
+  let fT = 0, fN = 0, good = 0, warm = 1, maxQ = QUAL.length - 1, prev = performance.now(), beat = 1 / 30, near = false;
+  function perf(dt) {
+    const z = sc.zoom === 1; if (z !== near) { near = z; fT = fN = 0; warm = 0.4; } if (document.hidden || dt > 0.4) { fT = fN = 0; return; } if (warm > 0) { warm -= dt; return; } fT += dt; fN++; if (fT < 1.2) return; const d = fT / fN; fT = fN = 0;
+    if (!z) { beat = clamp(Math.min(beat, d), 1 / 144, 1 / 30); sc.skip = beat > 0.03 ? 1 : 2; return; }
+    if (d > Math.max(0.0215, beat * 1.3) && sc.q > 0) { maxQ = sc.q - 1; sc.setQ(d > beat * 2.2 ? Math.max(0, sc.q - 2) : sc.q - 1); good = 0; warm = 0.4; store.set({ q2: sc.q }); } else if (d < Math.max(0.0182, beat * 1.1)) { if (++good >= 3 && sc.q < maxQ) { sc.setQ(sc.q + 1); good = 0; warm = 0.4; store.set({ q2: sc.q }); } } else good = 0;
   }
   function tick(dt) {
     t += dt; for (const p of pl) { p.noteT = Math.max(0, p.noteT - dt); p.shown += (p.bank - p.shown) * Math.min(1, dt * 9); if (Math.abs(p.bank - p.shown) < 0.6) p.shown = p.bank; }
@@ -129,29 +131,42 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     wheel.update(dt);
     if (state === 'show' && t > 2.8) { sc.zoom = Math.max(0, sc.zoom - dt / 1.1); if (sc.zoom === 0) { rolled = 0; payout(); } }
     if (state === 'pay') { if (!rolled && t > 2.9) { rolled = 1; credit(); } if (t > 4.4) nextRound(); }
-    if (dirty || flights.length) { chips(); dirty = false; } glow();
-    sc.dolly.forEach((o, s) => { const on = pl[s].on && result !== null && (state === 'pay' || (state === 'bet' && t < 0)); o.visible = on; if (on) { const r = numRect(result), k = ease(clamp(t / 0.5, 0, 1)), q = world(s, r[0] + r[2] / 2, r[1] + r[3] / 2); o.position.set(q.x, q.y, 0.2 * (1 - k)); sc.dirty = true; } });
+    if (dirty) { chips(); dirty = false; }
+    sc.dolly.forEach((o, s) => { const on = pl[s].on && result !== null && state === 'pay'; if (o.visible && !on) strip(s); const fresh = on && !o.visible; o.visible = on; if (on && (t < 0.7 || fresh || o.position.z > 0)) { const r = numRect(result), k = ease(clamp(t / 0.5, 0, 1)), q = world(s, r[0] + r[2] / 2, r[1] + r[3] / 2); o.position.set(q.x, q.y, 0.2 * (1 - k)); sc.touch(q.x, q.y, 0.07, 0.07, true); } });
     sc.frame(dt, wheel);
   }
+  function strip(s) { const q = world(s, 0, 0.155), a = 0.43, b = 0.165; sc.touch(q.x, q.y, s % 2 ? b : a, s % 2 ? a : b); } // Platz neu zeichnen
+  const sigs = ['', '', '', ''];
   function chips() {
-    const L = [];
+    const all = [];
     for (const p of pl) {
-      if (!p.on) continue;
-      DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0), n = 3; for (let k = 0; k < n; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: sel ? 1.72 : 1.45 }); } });
-      for (const b of p.bets.values()) toChips(b.sum).forEach((d, i) => { const q = stackAt(p.s, b.bet, i), j = Math.sin(i * 7.3 + b.bet.x * 90) * 0.0007; L.push({ d, x: q.x + j, y: q.y - j, z: q.z, rot: q.rot + (i ? j * 200 : 0) }); });
+      const L = []; if (p.on) {
+        DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0); for (let k = 0; k < 3; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: sel ? 1.72 : 1.45 }); } });
+        for (const b of p.bets.values()) toChips(b.sum).forEach((d, i) => { const q = stackAt(p.s, b.bet, i), j = Math.sin(i * 7.3 + b.bet.x * 90) * 0.0007; L.push({ d, x: q.x + j, y: q.y - j, z: q.z, rot: q.rot + (i ? j * 200 : 0) }); });
+      }
+      const g = L.map(c => [c.d, c.x.toFixed(4), c.y.toFixed(4), c.z.toFixed(4)].join()).join(';'); if (g !== sigs[p.s]) { sigs[p.s] = g; strip(p.s); } all.push(...L);
     }
-    for (const f of flights) {
-      const k = (t - f.t0) / f.dur; if (k < 0) { if (f.t0 < 2.7 && f.s0 === 1 || (f.t0 >= 2.7 && t < 2.7 && !flights.some(g => g.keep === f.t0 && g.b === f.a))) L.push({ d: f.d, ...f.a }); continue; }
-      if (k >= 1) { if (f.keep && t < f.keep) L.push({ d: f.d, ...f.b }); continue; }
-      const e = k * k * (3 - 2 * k); L.push({ d: f.d, x: f.a.x + (f.b.x - f.a.x) * e, y: f.a.y + (f.b.y - f.a.y) * e, z: f.a.z + (f.b.z - f.a.z) * e + Math.sin(k * Math.PI) * 0.09, rot: f.a.rot + k * 3 * (f.s0 < 1 ? 1 : 0), s: f.s0 + (f.s1 - f.s0) * e });
-    }
-    sc.setChips(L);
+    sc.setChips(all);
   }
-  function glow() {
-    const G = [], rect = (s, r, col, k) => { const q = world(s, r[0] + r[2] / 2, r[1] + r[3] / 2); G.push({ x: q.x, y: q.y, w: s % 2 ? r[2] : r[2], h: r[3], rot: q.rot, col, k }); };
-    for (const k of ptr.values()) if (k.bet) { for (const n of k.bet.nums) rect(k.s, numRect(n), '#ffe9a0', 0.42); if (k.bet.rect) rect(k.s, k.bet.rect, '#ffe9a0', 0.42); }
-    if (state === 'pay' && result !== null) { const f = 0.3 + 0.25 * Math.sin(t * 9); for (const p of active()) rect(p.s, numRect(result), '#ffd860', f); }
-    sc.setGlow(G);
+  // Fliegende Jetons kommen gestochen scharf aus der 2D-Anzeige; ihr Bild wird vom 3D-Jeton auf dem Rand abgenommen
+  function grab() {
+    const p = active()[0]; if (!p) return; sprites = {}; const f = sc.pw / W;
+    DENOMS.forEach((d, i) => { const sel = i === p.chip, z = RAIL_Z + 2 * CHIP_H * 1.2 + (sel ? 0.006 : 0) + CHIP_H * (sel ? 1.72 : 1.45), q = world(p.s, RACK(i), CY + (sel ? 0.006 : 0), z - CHIP_H * (sel ? 1.72 : 1.45)), c = sc.project(q.x, q.y, z), r = ((CHIP_R * (sel ? 1.72 : 1.45) * u * sc.D) / (sc.D - z)) * f, n = Math.ceil(r * 2), k = document.createElement('canvas'); k.width = k.height = n; const g = k.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, r - 0.7, 0, 7); g.clip(); g.translate(n / 2, n / 2); g.rotate(-ANG[p.s]); g.drawImage(cv, -c.x * f, -c.y * f); sprites[d] = k; });
+  }
+  function sprite(f, x, y, z, s, rot) { const c = sc.project(x, y, z), g = sc.project(x + z * 0.25, y - z * 0.34, 0), r = (CHIP_R * s * u * sc.D) / (sc.D - z); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(g.x + r * 0.06, g.y + r * 0.08, r, 0, 7); ctx.fill(); ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-rot); ctx.drawImage(sprites[f.d], -r, -r, 2 * r, 2 * r); ctx.restore(); }
+  function fliers() {
+    if (!flights.length) return; if (!sprites) grab(); if (!sprites) return;
+    for (const f of flights) {
+      const k = (t - f.t0) / f.dur; if (k < 0) { if ((f.t0 < 2.7 && f.s0 === 1) || (f.t0 >= 2.7 && t < 2.7 && !flights.some(g => g.keep === f.t0 && g.b === f.a)) || (f.t0 >= 2.7 && t >= 2.7)) sprite(f, f.a.x, f.a.y, f.a.z, 1, f.a.rot); continue; }
+      if (k >= 1) { if (f.keep && t < Math.min(f.keep, 2.7)) sprite(f, f.b.x, f.b.y, f.b.z, 1, f.b.rot); continue; }
+      const e = k * k * (3 - 2 * k); sprite(f, f.a.x + (f.b.x - f.a.x) * e, f.a.y + (f.b.y - f.a.y) * e, f.a.z + (f.b.z - f.a.z) * e + Math.sin(k * Math.PI) * 0.09, f.s0 + (f.s1 - f.s0) * e, f.b.rot + (1 - k) * -3 * (f.s0 < 1 ? 1 : 0));
+    }
+  }
+  // Leuchtende Felder (in Platz-Koordinaten, wird in atSeat gezeichnet)
+  function glow(s) {
+    const rect = (r, k) => { ctx.fillStyle = `rgba(255,226,130,${k})`; ctx.fillRect(r[0] * u, -(r[1] + r[3]) * u, r[2] * u, r[3] * u); };
+    for (const k of ptr.values()) if (k.s === s && k.bet) { for (const n of k.bet.nums) rect(numRect(n), 0.5); if (k.bet.rect) rect(k.bet.rect, 0.5); }
+    if (state === 'pay' && result !== null && pl[s].on) { const r = numRect(result), f = 0.5 + 0.5 * Math.sin(t * 9); ctx.strokeStyle = `rgba(255,216,96,${0.45 + 0.55 * f})`; ctx.lineWidth = 0.0045 * u; ctx.strokeRect(r[0] * u, -(r[1] + r[3]) * u, r[2] * u, r[3] * u); }
   }
 
   // ---------- 2D-Anzeige über dem 3D-Bild ----------
@@ -196,8 +211,8 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     }
   }
   function draw() {
-    sc.render(); ctx.clearRect(0, 0, W, H); const k = clamp(1 - sc.zoom * 6, 0, 1);
-    if (k > 0 && state !== 'end') { ctx.save(); ctx.globalAlpha = k; for (const p of pl) { ctx.save(); atSeat(p.s, () => seatUI(p)); ctx.restore(); } sides(); ctx.restore(); }
+    sc.render(); ctx.clearRect(0, 0, W, H); const k = clamp(1 - sc.zoom * 6, 0, 1); if (state === 'pay') fliers();
+    if (k > 0 && state !== 'end') { ctx.save(); ctx.globalAlpha = k; for (const p of pl) { ctx.save(); atSeat(p.s, () => { glow(p.s); seatUI(p); }); ctx.restore(); } sides(); ctx.restore(); }
     const z = clamp(sc.zoom * 3 - 1.4, 0, 1);
     if (z > 0) for (const p of pl) atSeat(p.s, () => {
       ctx.globalAlpha = z;

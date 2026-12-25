@@ -15,6 +15,7 @@ Verwendet [three.js](https://threejs.org) (MIT-Lizenz).
 ## Roulette 3D
 
 Liegt in `roulette/roulette3d.js` und wird erst beim Antippen geladen. Quellcode in `roulette/src`, Bauen mit `cd roulette && npm install && npm run build`. `npm test` prüft alle Auszahlungen und ob die Kugel fair fällt.
+Der ruhende Tisch wird in voller Bildschirmauflösung (bis 4K) in Kacheln berechnet und gespeichert; neu gezeichnet werden nur der Kessel und geänderte Plätze. Die bewegte Nahaufnahme hat fünf Schärfestufen, die sich an der Grafikleistung ausrichten.
 Nach jeder Änderung `roulette3d.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Nur Spielgeld, im Menü mit 18+ gekennzeichnet und im Eltern-Bereich ausblendbar.
 
 ## Kneipen-Automat Trio (3D)

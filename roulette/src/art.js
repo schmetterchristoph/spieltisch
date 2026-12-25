@@ -33,6 +33,11 @@ function tableau(g) {
   EVEN.forEach((e, i) => { const x = TB.gx + i * 2 * TB.cw, col = e.id === 'red' ? HEX.red : e.id === 'black' ? HEX.black : 'rgba(0,30,18,.45)'; box([x, TB.y0, 2 * TB.cw, TB.oh], col); t(e.label, x + TB.cw, TB.y0 + TB.oh / 2, 0.0155); });
   g.strokeStyle = '#d9b65a'; g.lineWidth = 0.003; g.strokeRect(TB.gx, TB.gy, 12 * TB.cw, 3 * TB.rw);
 }
+// Setzfeld als eigene, für alle vier Plätze gemeinsame Textur: bleibt auch in 4K und in der Nahaufnahme scharf
+export const TAB = { w: 0.812, h: TB.top - TB.y0 + 0.008, y: (TB.y0 + TB.top) / 2 };
+export function tableauTex(px) {
+  const [c, g] = cv(TAB.w * px, TAB.h * px); g.setTransform(px, 0, 0, -px, c.width / 2, c.height / 2 + TAB.y * px); tableau(g); return c;
+}
 // Kompletter Filz für einen Tisch der Breite w (Höhe 1), px = Pixel je Einheit
 export function felt(w, h, px, bowl) {
   const [c, g] = cv(w * px, h * px), n = noise(256); g.fillStyle = '#0b5a36'; g.fillRect(0, 0, c.width, c.height);
@@ -43,7 +48,6 @@ export function felt(w, h, px, bowl) {
   g.strokeStyle = 'rgba(222,184,92,.75)'; g.fillStyle = 'rgba(222,184,92,.75)';
   for (const [r, l] of [[bowl + 0.012, 0.0022], [bowl + 0.019, 0.001]]) { g.lineWidth = l; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke(); }
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) { const x = sx * (0.4 + w / 2 - TB.top) / 2, y = sy * (h / 2 - RAIL - 0.105); if (w / 2 - TB.top - 0.4 < 0.15) continue; g.lineWidth = 0.0016; g.beginPath(); g.arc(x, y, 0.062, 0, 7); g.stroke(); g.beginPath(); g.arc(x, y, 0.068, 0, 7); g.stroke(); for (let k = 0; k < 4; k++) suit(g, k, x + (k % 2 ? 0.024 : -0.024), y + (k > 1 ? 0.024 : -0.024), 0.016); }
-  for (let s = 0; s < 4; s++) { g.save(); g.rotate((-s * Math.PI) / 2); g.translate(0, -(s % 2 ? w : h) / 2); tableau(g); g.restore(); }
   // Lichtkegel der Lampe und weicher Schatten unter dem Kessel
   const sh = g.createRadialGradient(0, 0, bowl * 0.9, 0, 0, bowl * 1.22); sh.addColorStop(0, 'rgba(0,0,0,.75)'); sh.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = sh; g.fillRect(-w / 2, -h / 2, w, h);
   return c;
