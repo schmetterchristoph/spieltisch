@@ -1,0 +1,12 @@
+{
+  "name": "nitro-nacht-3d",
+  "private": true,
+  "type": "module",
+  "description": "Nitro-Nacht 3D: Straßenrennen und Drag Race für den Spieltisch. 'npm install && npm run build' erzeugt nitro.js.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=chrome100 --legal-comments=inline --outfile=nitro.js",
+    "test": "node test/simulation.mjs"
+  },
+  "dependencies": { "three": "0.170.0" },
+  "devDependencies": { "esbuild": "0.24.0" }
+}

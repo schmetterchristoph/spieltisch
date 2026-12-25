@@ -28,6 +28,11 @@ Nach jeder Änderung `automat3d.js?v=…` in `Spieltisch.html` und `sw.js` erhö
 Eigene 3D-Klötzchenwelt für 1 bis 4 Kinder mit fünf Spielen: Hindernislauf (3 Strecken), Sternenjagd, Bröselboden, Farbalarm und Bauinsel (3 Speicherplätze im Browser). Jedes Kind bekommt ein eigenes, zu ihm gedrehtes Bild. Liegt in `purzelwelt/purzelwelt.js` und wird erst beim Antippen geladen. Quellcode in `purzelwelt/src` (`worlds.js` Strecken und Inseln, `physics.js`, `bots.js` Computer-Gegner, `figures.js` Figuren und Hüte, `view.js` 3D-Bild, `main.js` Ablauf und Bedienung, `audio.js` Töne), Bauen mit `cd purzelwelt && npm install && npm run build`. `npm test` prüft, dass jede Strecke schaffbar ist.
 Nach jeder Änderung `purzelwelt.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Name, Figuren, Welten, Töne und Musik sind eigene Entwürfe.
 
+## Nitro-Nacht 3D
+
+Autorennen in 3D für 1 oder 2 Spieler (ganzes Bild, gegenüber oder nebeneinander). Straßenrennen auf drei Strecken gegen Computer-Gegner und Drag Race mit Reifen warmfahren, Startampel, Schalten und NOS. Sechs eigene Autos, in der Werkstatt mit Motor, Turbo, NOS, Getriebe, Reifen, Farbe, Felgen, Spoiler, Bodykit, Folie und Neonlicht umbaubar; Geld und Autos bleiben im Browser gespeichert (localStorage `spieltisch.nitro`). Liegt in `nitro/nitro.js` und wird erst beim Antippen geladen. Quellcode in `nitro/src` (`cars.js` Autos, `track.js` Strecken, `world.js` Umgebung, `sim.js` Fahrphysik und Gegner, `render.js` und `shaders.js` 3D-Bild, `main.js` Ablauf und Bedienung, `audio.js` Töne), Bauen mit `cd nitro && npm install && npm run build`. `npm test` prüft, dass alle Strecken fahrbar sind und die Drag-Zeiten stimmen.
+Die Bildschärfe reicht bis 4K. "Bild: Automatisch" misst den Bildtakt des Bildschirms und passt die Auflösung an. Nach jeder Änderung `nitro.js?v=…` in `Spieltisch.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`. Autos, Namen, Strecken und Musik sind eigene Entwürfe.
+
 ## Spielstände und Neustart
 
 Jedes Spiel wird beim Verlassen, beim Schließen des Fensters und zwischendurch alle paar Sekunden im Browser gespeichert (localStorage `spieltisch.stand.<Spiel>`) und beim nächsten Öffnen fortgesetzt. Der Knopf ↻ neben dem Haus startet neu, wenn man ihn 7 Sekunden hält.
