@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <color name="filz">#0b2a2e</color>
+  <style name="App" parent="@android:style/Theme.Material.NoActionBar">
+    <item name="android:windowBackground">@color/filz</item>
+    <item name="android:statusBarColor">@color/filz</item>
+    <item name="android:navigationBarColor">@color/filz</item>
+    <item name="android:colorAccent">#ffc928</item>
+  </style>
+</resources>

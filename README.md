@@ -44,3 +44,12 @@ Die Bildschärfe reicht bis 4K. "Bild: Automatisch" misst den Bildtakt des Bilds
 Jedes Spiel wird beim Verlassen, beim Schließen des Fensters und zwischendurch alle paar Sekunden im Browser gespeichert (localStorage `spieltisch.stand.<Spiel>`) und beim nächsten Öffnen fortgesetzt. Der Knopf ↻ neben dem Haus startet neu, wenn man ihn 7 Sekunden hält.
 
 Ein neues Spiel in `Spieltisch.html` braucht dafür eine Zeile `const keep={…}`: `on()` sagt, ob gerade eine Partie läuft, `get()` liefert alle Zustandsvariablen, `set(o)` setzt sie zurück. Optional: `rt:1` für Echtzeitspiele (nach dem Laden erst ▶ antippen), `px:1` wenn Positionen in Pixeln gespeichert sind, `v:1` wenn ↻ über statt neben dem Haus sitzen soll, `L` für die Spielerauswahl. Ändern sich `get` oder `set`, werden alte Stände dieses Spiels automatisch verworfen.
+
+## Spielzeit (Handy-App)
+
+Mit der Android-App „Spielzeit“ (`download/Spielzeit.apk`, Seite `handy/`) begrenzen Eltern die Spielzeit am Tisch: Minuten pro Tag, erlaubte Uhrzeiten, +15/+30 Minuten, sofort sperren. Verbunden wird im Eltern-Bereich des Tischs über „Handy verbinden“ mit einem 12-stelligen Code. Ohne verbundenes Handy ist die Funktion aus und der Tisch baut keine Verbindung auf.
+
+`zeit/zeit.js` enthält Regeln und Verbindung für beide Seiten (Test: `node zeit/test/regeln.js`). Vermittelt wird über [ntfy.sh](https://ntfy.sh); Kanalname und Schlüssel entstehen aus dem Code, der Dienst sieht nur verschlüsselten Text (AES-256-GCM). Die Einstellungen (`soll`) tragen eine Fassungsnummer `rev`, die höhere gewinnt. Der Tisch speichert sie in localStorage `spieltisch.zeit` und setzt sie auch ohne Internet durch. Er berichtet nur, solange ein Handy zusieht, denn ntfy.sh begrenzt die Nachrichten pro Tag.
+Nach einer Änderung an `zeit.js` `?v=…` in `Spieltisch.html`, `handy/index.html` und `sw.js` erhöhen, ebenso `C` in `sw.js`.
+
+Die APK (`handy/android`, Bauen mit `bauen.sh`) zeigt die Seite `handy/` von der Internetadresse und ohne Antwort eine eingebaute Kopie. Änderungen an der Seite brauchen also keine neue APK. Der Signierschlüssel liegt nicht im Repo.

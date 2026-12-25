@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Spielzeit</title>
+<link rel="icon" href="../icon-192.png">
+<meta name="theme-color" content="#0b2a2e">
+<style>
+:root{--filz:#0b2a2e;--karte:#133d3f;--feld:#0a2326;--text:#f2f7f5;--leise:#a9c4c0;--gelb:#ffc928;--rot:#ff4b4b;--gruen:#22c55e;--dunkel:#14202a}
+*{box-sizing:border-box}
+html{background:var(--filz);color:var(--text);font:500 17px/1.4 system-ui,Roboto,"Segoe UI",sans-serif;-webkit-text-size-adjust:100%}
+body{margin:0 auto;max-width:480px;min-height:100vh;padding:16px 16px 32px;display:flex;flex-direction:column;gap:16px}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+button{border:0;border-radius:14px;min-height:52px;padding:0 16px;font-weight:700;background:#1d5557;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+button:active{filter:brightness(1.2)}button:disabled{opacity:.4}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gelb);outline-offset:2px}
+h1{font-size:28px;line-height:1.2;margin:0}p{margin:0}.leise{color:var(--leise);font-size:15px}
+.kopf{display:flex;align-items:center;gap:10px;min-height:32px;font-weight:600}
+.punkt{width:12px;height:12px;border-radius:50%;background:#6d8784;flex:none}.punkt.an{background:var(--gruen)}
+.uhr{position:relative;width:min(68vw,270px);margin:0 auto}.uhr svg{display:block;width:100%;transform:rotate(-90deg)}
+.uhr circle{fill:none;stroke-width:11}.uhr .bahn{stroke:var(--feld)}.uhr .rest{stroke:var(--gelb);stroke-linecap:round;transition:stroke-dashoffset .5s}
+.uhr div{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 15%}
+.uhr b{font-size:44px;line-height:1.05;font-weight:800;font-variant-numeric:tabular-nums}.uhr b.kurz{font-size:28px}
+.reihe{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.reihe button{font-size:18px}
+.gross{width:100%;min-height:64px;font-size:20px;background:var(--rot);color:#250505}.gross.auf{background:var(--gruen);color:#04210e}.gross.los{background:var(--gelb);color:var(--dunkel)}
+.karte{background:var(--karte);border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.zeile{display:flex;align-items:center;justify-content:space-between;gap:12px}.zeile h2{font-size:18px;margin:0}
+.schalter{appearance:none;width:56px;height:32px;border-radius:16px;background:var(--feld);position:relative;margin:0;flex:none;cursor:pointer}
+.schalter:after{content:"";position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--leise);transition:left .15s}
+.schalter:checked{background:var(--gruen)}.schalter:checked:after{left:28px;background:#fff}
+.stufe{display:flex;align-items:center;gap:6px}.stufe button{width:48px;min-height:48px;padding:0;font-size:24px}.stufe output{min-width:104px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+input[type=time]{background:var(--feld);border:0;border-radius:12px;min-height:48px;padding:0 12px;font-weight:700;color-scheme:dark}
+#code{width:100%;background:var(--feld);border:2px solid #2b6365;border-radius:14px;min-height:64px;text-align:center;font:800 23px ui-monospace,"Roboto Mono",monospace;letter-spacing:1px;text-transform:uppercase}
+ol{margin:0;padding-left:1.3em}li{margin-bottom:8px}
+.fehler{color:#ffb4a8;font-weight:600}.stand{min-height:22px;text-align:center}
+.text{background:none;color:var(--leise);font-weight:600;font-size:15px}
+a.laden{display:grid;place-items:center;min-height:56px;border-radius:14px;background:var(--gelb);color:var(--dunkel);font-weight:800;text-decoration:none}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<section class="karte" id="laden" hidden>
+ <h1>Spielzeit</h1><p>Die App für dein Android-Handy: Spielzeit am Spieltisch begrenzen, verlängern oder sofort sperren.</p>
+ <a class="laden" href="../download/Spielzeit.apk" download>App herunterladen (APK)</a>
+ <p class="leise">Nach dem Herunterladen die Datei antippen. Fragt Android nach „Unbekannte Apps installieren“, dem Browser das einmal erlauben. Du kannst die Seite auch ohne Installation direkt hier benutzen.</p>
+</section>
+<main id="verbinden" class="karte" hidden>
+ <h1>Mit dem Spieltisch verbinden</h1>
+ <ol><li>Am Tisch im Menü unten links das Schloss 2 Sekunden halten und die Eltern-PIN eingeben.</li><li>„Handy verbinden“ antippen.</li><li>Den Code vom Tisch hier eingeben.</li></ol>
+ <form id="form" class="karte" style="padding:0"><label for="code">Code vom Tisch</label><input id="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" placeholder="XXXX-XXXX-XXXX">
+ <p id="fehler" class="fehler" role="alert" hidden></p><button class="gross los" id="los">Verbinden</button></form>
+</main>
+<main id="haupt" hidden style="display:flex;flex-direction:column;gap:16px">
+ <div class="kopf"><i class="punkt" id="punkt"></i><span id="tisch"></span></div>
+ <div class="uhr"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="bahn" cx="60" cy="60" r="53"/><circle class="rest" id="ring" cx="60" cy="60" r="53" pathLength="100" stroke-dasharray="100"/></svg><div><b id="zahl"></b><span class="leise" id="unter"></span></div></div>
+ <div class="reihe"><button data-p="-15">−15 Min</button><button data-p="15">+15 Min</button><button data-p="30">+30 Min</button></div>
+ <button class="gross" id="sperre"></button>
+ <p class="stand leise" id="stand" aria-live="polite"></p>
+ <div class="karte">
+  <label class="zeile"><h2>Heute ohne Grenze</h2><input type="checkbox" class="schalter" id="frei"></label></div>
+ <div class="karte">
+  <label class="zeile"><h2>Zeit pro Tag begrenzen</h2><input type="checkbox" class="schalter" id="limit"></label>
+  <div class="zeile" data-w="wt"><span>Montag bis Freitag</span><span class="stufe"><button aria-label="Montag bis Freitag weniger" data-s="-15">−</button><output></output><button aria-label="Montag bis Freitag mehr" data-s="15">+</button></span></div>
+  <div class="zeile" data-w="we"><span>Samstag, Sonntag</span><span class="stufe"><button aria-label="Wochenende weniger" data-s="-15">−</button><output></output><button aria-label="Wochenende mehr" data-s="15">+</button></span></div></div>
+ <div class="karte">
+  <label class="zeile"><h2>Nur zu bestimmten Uhrzeiten</h2><input type="checkbox" class="schalter" id="uhr"></label>
+  <div class="zeile"><label for="von">Von</label><input type="time" id="von"><label for="bis">bis</label><input type="time" id="bis"></div></div>
+ <button class="text" id="weg">Verbindung zum Tisch trennen</button>
+</main>
+<script src="../zeit/zeit.js?v=1"></script>
+<script>
+{
+const Z=SPIELZEIT,$=i=>document.getElementById(i),LS='spielzeit.handy',APP=/SpielzeitApp/.test(navigator.userAgent);
+// ist: letzter Bericht vom Tisch, da: wann er kam, ok: neueste Fassung, die der Tisch bestätigt hat
+let c={code:'',soll:null,ist:null,da:0,ok:0},V=null,netz='aus',an=false,probe=null,frage=0,hT=null,sT=null,seit=0,ungesendet=false,wegT=0;
+try{Object.assign(c,JSON.parse(localStorage.getItem(LS)||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem(LS,JSON.stringify(c))}catch(e){}};
+const jetzt=()=>Date.now();
+
+function nachricht(o){if(!o||o.art!=='ist')return;const s=Z.pruefen(o.soll);an=true;frage=0;
+ if(probe){clearTimeout(probe.t);c.code=probe.code;c.soll=null;probe=null}
+ c.ist={used:+o.used||0,rest:o.rest,grund:o.grund||null,aktiv:!!o.aktiv,spiel:String(o.spiel||'').slice(0,40)};c.da=jetzt();c.ok=s.rev;
+ if(!c.soll||s.rev>=c.soll.rev){c.soll=s;ungesendet=false}else if(!sT)senden(300); // Tisch war aus: Änderung nachreichen
+ save();zeichnen();hallo()}
+function start(code){if(V)V.ende();an=false;frage=0;seit=jetzt();V=Z.verbinden(code,'handy',{nachricht,netz(z){const neu=z==='an'&&netz!=='an';netz=z;zeichnen();if(neu){frage=0;hallo(200)}}})}
+// Beim Tisch melden: sofort, dann mit wachsendem Abstand, solange die App offen ist
+function hallo(ms){clearTimeout(hT);const w=ms!=null?ms:an&&!frage?90000:[0,10000,20000,40000][frage]||90000;
+ hT=setTimeout(()=>{if(document.hidden||!V)return;if(frage>=2&&an){an=false;zeichnen()}frage++;if(frage===1)seit=jetzt();V.senden({art:'hallo'});hallo([0,10000,20000,40000][frage]||90000);if(frage>1)zeichnen()},w)}
+function senden(ms){clearTimeout(sT);sT=setTimeout(async()=>{sT=null;const r=c.soll.rev,gut=await V.senden({art:'soll',soll:c.soll},true);if(r===c.soll.rev){ungesendet=!gut;zeichnen()}},ms)}
+function aendern(s){c.soll=s;save();zeichnen();senden(500)}
+
+// Heute gespielt, seit dem letzten Bericht weitergezählt
+function used(){const i=c.ist;if(!i||Z.tag(c.da)!==Z.tag(jetzt()))return 0;return i.used+(an&&i.aktiv?Math.min(240,(jetzt()-c.da)/1000):0)}
+function zeichnen(){const da=!!c.code&&!probe;$('verbinden').hidden=da;$('haupt').hidden=!da;$('laden').hidden=APP||da;if(!da)return;
+ const s=c.soll,j=jetzt(),u=used(),l=Z.lage(s,u,j),i=c.ist,frei=s.frei===Z.tag(j);
+ $('punkt').className='punkt'+(an?' an':'');
+ $('tisch').textContent=netz==='voll'?'Der Dienst nimmt heute nichts mehr an':netz!=='an'?'Keine Internetverbindung …':an?(l.grund?'Tisch ist an und gesperrt':i.spiel?'Gerade läuft: '+i.spiel:'Tisch ist an'):jetzt()-seit<12000&&frage<2?'Tisch wird gesucht …':'Tisch ist aus oder ohne Internet';
+ let z,un,p=100;const ges='Heute gespielt: '+Z.dauer(u);
+ if(l.grund==='sperre'){z='Gesperrt';un=ges;p=0}else if(l.grund==='zeit'){z='Zeit ist um';un=ges;p=0}else if(l.grund==='uhr'){z='Keine Spielzeit';un=`Erlaubt von ${s.von} bis ${s.bis}`;p=0}
+ else if(l.rest==null){z='Ohne Grenze';un=ges}else{z=Z.dauer(l.rest);un='übrig · '+Z.dauer(u)+' gespielt';p=Math.min(100,100*l.rest/Math.max(60,l.rest+u))}
+ $('zahl').textContent=z;$('zahl').className=z.length>7?'kurz':'';$('unter').textContent=un;$('ring').style.strokeDashoffset=100-p;$('ring').style.opacity=p?1:0;
+ const zu=!!l.grund;for(const b of document.querySelectorAll('[data-p]'))b.disabled=+b.dataset.p<0?zu||frei||!s.limit:!zu&&l.rest==null;
+ $('sperre').textContent=s.sperre?'Entsperren':'Jetzt sperren';$('sperre').className='gross'+(s.sperre?' auf':'');
+ $('stand').textContent=c.ok>=s.rev?'':ungesendet?'Nicht gesendet. Wird erneut versucht, sobald der Tisch antwortet.':an?'Wird an den Tisch gesendet …':'Gespeichert. Gilt, sobald der Tisch wieder an ist.';
+ $('frei').checked=frei;$('limit').checked=s.limit;$('uhr').checked=s.uhr;
+ for(const r of document.querySelectorAll('[data-w]')){r.hidden=!s.limit;r.querySelector('output').textContent=Z.dauer(s[r.dataset.w]*60)}
+ $('von').parentNode.hidden=!s.uhr;for(const k of['von','bis'])if(document.activeElement!==$(k))$(k).value=s[k]}
+
+$('haupt').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const s=c.soll,j=jetzt();
+ if(b.dataset.p)aendern(Z.plus(s,used(),j,+b.dataset.p));
+ else if(b.dataset.s){const w=b.closest('[data-w]').dataset.w;aendern(Z.neu(s,j,{[w]:Math.max(0,Math.min(720,s[w]+ +b.dataset.s))}))}
+ else if(b.id==='sperre')aendern(Z.neu(s,j,{sperre:!s.sperre}));
+ else if(b.id==='weg'){if(j-wegT>5000){wegT=j;b.textContent='Wirklich trennen? Nochmal antippen';setTimeout(()=>{b.textContent='Verbindung zum Tisch trennen'},5000);return}
+  V.ende();V=null;clearTimeout(hT);clearTimeout(sT);sT=null;c={code:'',soll:null,ist:null,da:0,ok:0};wegT=0;save();zeichnen()}});
+$('frei').onchange=e=>aendern(Z.neu(c.soll,jetzt(),{frei:e.target.checked?Z.tag(jetzt()):''}));
+$('limit').onchange=e=>aendern(Z.neu(c.soll,jetzt(),{limit:e.target.checked}));
+$('uhr').onchange=e=>aendern(Z.neu(c.soll,jetzt(),{uhr:e.target.checked}));
+for(const k of['von','bis'])$(k).onchange=e=>{if(e.target.value)aendern(Z.neu(c.soll,jetzt(),{[k]:e.target.value.slice(0,5)}))};
+
+const fehler=t=>{$('fehler').textContent=t;$('fehler').hidden=!t;$('los').disabled=!t&&!!probe;$('los').textContent=probe?'Verbinde …':'Verbinden'};
+$('code').addEventListener('input',e=>{const n=Z.norm(e.target.value).slice(0,12);if(e.target.selectionStart===e.target.value.length)e.target.value=Z.schoen(n);if(!$('fehler').hidden)fehler('')});
+$('form').addEventListener('submit',e=>{e.preventDefault();if(probe)return;const code=Z.norm($('code').value);
+ if(!Z.codeOk(code))return fehler(code.length!==12?'Der Code hat 12 Zeichen.':'Im Code gibt es kein I, O, 0 oder 1. Bitte nochmal vergleichen.');
+ probe={code,t:setTimeout(()=>{const n=netz;probe=null;if(V)V.ende();V=null;clearTimeout(hT);netz='aus';fehler(n==='an'?'Der Tisch antwortet nicht. Ist er an, und stimmt der Code?':n==='voll'?'Der Vermittlungsdienst nimmt heute keine Nachrichten mehr an.':'Keine Verbindung zum Internet.')},25000)};
+ $('code').blur();fehler('');start(code)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden||!V)return;V.jetzt();frage=0;hallo(100)});
+setInterval(()=>{if(c.code&&!probe)zeichnen()},1000);
+if(c.code&&c.soll){c.soll=Z.pruefen(c.soll);start(c.code)}else c.code='';
+zeichnen();
+}
+</script>
+</body>
+</html>
