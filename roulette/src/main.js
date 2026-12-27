@@ -5,7 +5,7 @@ import { ORDER, RAIL, DENOMS, TB, betAt, numRect, returns, toChips, colorOf, isR
 import { HEX, SERIF } from './art.js';
 import { Snd, SFX, say } from './audio.js';
 const COL = ['#ff4b4b', '#3b82f6', '#ffc928', '#22c55e'], NAME = ['Rot', 'Blau', 'Gelb', 'Grün'], ANG = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
-const SANS = '"Segoe UI",Arial,sans-serif', START = 1000, LOAN = 500, WAIT = 30, LS = 'spieltisch.roulette3d';
+const SANS = '"Segoe UI",Arial,sans-serif', START = 10000, LOAN = 500, WAIT = 30, LS = 'spieltisch.roulette3d';
 const eur = v => Math.round(v).toLocaleString('de-DE') + ' €', ease = k => 1 - Math.pow(1 - k, 3), clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const store = { get() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify({ ...this.get(), ...o })); } catch (e) {} } };
 // Echter Zufall vom Gerät für Abwurf und Kessel
