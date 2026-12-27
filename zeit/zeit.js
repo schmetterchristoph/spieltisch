@@ -1,8 +1,9 @@
 // Spielzeit: gemeinsame Regeln und verschlüsselte Verbindung für Spieltisch (Spieltisch.html) und Handy-App (handy/).
 // Beide Seiten kennen nur den Verbindungs-Code. Daraus entstehen der Kanalname und der Schlüssel (AES-256-GCM).
-// Der Vermittlungsdienst ntfy.sh sieht deshalb nur verschlüsselten Text. Ohne Code baut der Tisch keine Verbindung auf.
+// Vermittelt wird über öffentliche MQTT-Server. Sie sehen nur verschlüsselten Text. Ohne Code baut der Tisch keine Verbindung auf.
 (root=>{
-const SERVER=root.SPIELZEIT_SERVER||'https://ntfy.sh';
+// Alle Server gleichzeitig: Es genügt, wenn einer davon auf beiden Seiten erreichbar ist.
+const SERVER=root.SPIELZEIT_SERVER||['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081/mqtt'];
 
 // ---------- Regeln ----------
 // soll = Einstellungen vom Handy. rev: neuere Fassung gewinnt. wt/we: Minuten pro Tag Mo–Fr / Sa–So.
@@ -55,29 +56,48 @@ async function zu(key,o){const iv=root.crypto.getRandomValues(new Uint8Array(12)
  const u=new Uint8Array(12+c.length);u.set(iv);u.set(c,12);return b64(u)}
 async function auf(key,t){const u=Uint8Array.from(atob(t),c=>c.charCodeAt(0));return JSON.parse(td.decode(await root.crypto.subtle.decrypt({name:'AES-GCM',iv:u.slice(0,12)},key,u.slice(12))))}
 
-// rolle 'tisch' hört auf <kanal>-t und sendet an <kanal>-h, 'handy' umgekehrt.
-// nachricht(o): entschlüsselte Nachricht, netz(z): 'an' | 'aus' | 'voll' (Tageskontingent des Dienstes erschöpft)
+// Kleiner MQTT-3.1.1-Client über WebSocket: ein Kanal zum Hören, einer zum Senden, QoS 0
+const wort=t=>{const b=te.encode(t);return[b.length>>8,b.length&255,...b]};
+function paket(kopf,rumpf){const l=[];let n=rumpf.length;do{let d=n&127;n>>=7;if(n)d|=128;l.push(d)}while(n);return Uint8Array.from([kopf,...l,...rumpf])}
+function mqtt(url,hoeren,{da,offen,weg}){let ws,puffer=new Uint8Array(0),ping=null,wach=Date.now(),tot=false;
+ const ende=()=>{if(tot)return;tot=true;clearInterval(ping);try{ws.close()}catch(e){}weg()};
+ try{ws=new WebSocket(url,'mqtt')}catch(e){setTimeout(ende,0);return{ende,senden(){}}}
+ ws.binaryType='arraybuffer';const raus=p=>{if(ws.readyState===1)ws.send(p)};
+ ws.onopen=()=>raus(paket(0x10,[...wort('MQTT'),4,2,0,60,...wort('st'+[...root.crypto.getRandomValues(new Uint8Array(9))].map(x=>x.toString(16).padStart(2,'0')).join(''))]));
+ ws.onclose=ws.onerror=ende;
+ ws.onmessage=e=>{if(tot)return;wach=Date.now();const n=new Uint8Array(e.data),z=new Uint8Array(puffer.length+n.length);z.set(puffer);z.set(n,puffer.length);puffer=z;
+  for(;;){let l=0,i=1,m=1,b;if(puffer.length<2)return;do{if(i>=puffer.length)return;b=puffer[i++];l+=(b&127)*m;m*=128}while(b&128&&i<5);
+   if(l>65536)return ende();if(puffer.length<i+l)return;const k=puffer[0],r=puffer.slice(i,i+l);puffer=puffer.slice(i+l);
+   if(k>>4===2){if(r[1])return ende();raus(paket(0x82,[0,1,...wort(hoeren),0]))}
+   else if(k>>4===9){if(r[2]>2)return ende();offen()}
+   else if(k>>4===3){const t=(r[0]<<8|r[1])+2+(k&6?2:0);if(r.length>t)da(td.decode(r.slice(t)))}}};
+ // Alle 25 Sekunden anklopfen. Bleibt die Antwort aus (auch beim Verbindungsaufbau), neu verbinden.
+ ping=setInterval(()=>{if(Date.now()-wach>60000)return ende();raus(Uint8Array.of(0xc0,0))},25000);
+ return{ende,wach:()=>wach,senden(kanal,text,merken){raus(paket(merken?0x31:0x30,[...wort(kanal),...te.encode(text)]))}}}
+
+// rolle 'tisch' hört auf <kanal>/t und sendet an <kanal>/h, 'handy' umgekehrt.
+// nachricht(o): entschlüsselte Nachricht (jede nur einmal), netz(z): 'an' sobald ein Server steht, sonst 'aus'
 function verbinden(c,rolle,{nachricht,netz}){
- let zuEnde=false,es=null,last='',warte=1000,wach=0,tm=null,K=null;const hoer=rolle==='tisch'?'-t':'-h',send=rolle==='tisch'?'-h':'-t';
- const bereit=schluessel(c).then(k=>{K=k;auf_()});
- function auf_(){if(zuEnde||!K)return;clearTimeout(tm);if(es)es.close();
-  // Tisch: beim Start auch Änderungen holen, die ankamen, während er aus war (der Dienst hebt sie 12 Stunden auf)
-  const seit=last||(rolle==='tisch'?'12h':'');const q=es=new EventSource(SERVER+'/'+K.kanal+hoer+'/sse'+(seit?'?since='+seit:''));wach=Date.now();
-  const da=()=>{if(q!==es)return;wach=Date.now();warte=1000};
-  q.onopen=()=>{if(q!==es)return;da();netz&&netz('an')};q.addEventListener('keepalive',da);q.addEventListener('open',da);
-  q.onmessage=async e=>{da();let m;try{m=JSON.parse(e.data)}catch(x){return}if(m.event&&m.event!=='message')return;if(m.id)last=m.id;
-   try{const o=await auf(K.key,m.message);if(!zuEnde)nachricht(o)}catch(x){/* fremde oder beschädigte Nachricht */}};
-  q.onerror=()=>{if(q!==es)return;neuVersuch()}}
- function neuVersuch(){if(es){es.close();es=null}if(zuEnde)return;netz&&netz('aus');clearTimeout(tm);tm=setTimeout(auf_,warte);warte=Math.min(warte*2,60000)}
- // Der Dienst meldet sich etwa alle 45 Sekunden. Bleibt das aus, ist die Verbindung tot.
- const iv=setInterval(()=>{if(es&&Date.now()-wach>130000)neuVersuch()},15000);
- const jetzt=()=>{if(!es||Date.now()-wach>60000){warte=1000;auf_()}};
+ let zuEnde=false,K=null,letzte=null;const hoer=rolle==='tisch'?'/t':'/h',send=rolle==='tisch'?'/h':'/t',gesehen=[];
+ const S=SERVER.map(url=>({url,m:null,an:false,warte:1000,tm:null}));
+ const steht=()=>S.some(s=>s.an),melde=()=>{if(!zuEnde&&netz)netz(steht()?'an':'aus')};
+ async function da(t){try{const o=await auf(K.key,t);if(zuEnde||!o||gesehen.includes(o.nr))return;gesehen.push(o.nr);if(gesehen.length>60)gesehen.shift();nachricht(o)}catch(e){/* fremde oder beschädigte Nachricht */}}
+ function auf_(s){clearTimeout(s.tm);if(zuEnde||!K||s.m)return;
+  const m=s.m=mqtt(s.url,K.kanal+hoer,{da,
+   offen(){s.an=true;s.warte=1000;if(letzte&&Date.now()-letzte.t<15000)m.senden(...letzte.p);melde()}, // gerade Gesendetes nachreichen
+   weg(){if(s.m!==m)return;s.m=null;s.an=false;melde();if(!zuEnde){s.tm=setTimeout(()=>auf_(s),s.warte*(.8+Math.random()*.4));s.warte=Math.min(s.warte*2,60000)}}})}
+ const bereit=schluessel(c).then(k=>{K=k;S.forEach(auf_)});
+ // Nach dem Aufwachen oder wenn das Internet wieder da ist: stille Verbindungen ersetzen, wartende sofort versuchen
+ const jetzt=()=>S.forEach(s=>{s.warte=1000;if(s.m&&Date.now()-s.m.wach()>35000)s.m.ende();auf_(s)});
  if(root.addEventListener)root.addEventListener('online',jetzt);
+ const raus=p=>{letzte={t:Date.now(),p};S.forEach(s=>s.an&&s.m.senden(...p))};
  return{
-  // merken: Nachricht wird aufgehoben, falls die andere Seite gerade aus ist
-  async senden(o,merken){try{await bereit;const r=await fetch(SERVER+'/'+K.kanal+send+(merken?'':'?cache=no'),{method:'POST',body:await zu(K.key,o)});
-    if(r.status===429)netz&&netz('voll');return r.ok}catch(e){return false}},
-  jetzt,ende(){zuEnde=true;clearInterval(iv);clearTimeout(tm);if(root.removeEventListener)root.removeEventListener('online',jetzt);if(es)es.close();es=null}}}
+  // merken: Die Server heben die Nachricht auf, falls die andere Seite gerade aus ist
+  async senden(o,merken){try{await bereit;const t=await zu(K.key,{...o,nr:Math.random().toString(36).slice(2)});for(let i=0;i<40&&!steht()&&!zuEnde;i++)await new Promise(r=>setTimeout(r,200));
+    if(zuEnde)return false;raus([K.kanal+send,t,merken]);return steht()}catch(e){return false}},
+  // Aufgehobene Einstellungen auf den Servern löschen (beim Trennen am Tisch)
+  leeren(){if(K)S.forEach(s=>s.an&&s.m.senden(K.kanal+hoer,'',true))},
+  jetzt,ende(){zuEnde=true;if(root.removeEventListener)root.removeEventListener('online',jetzt);S.forEach(s=>{clearTimeout(s.tm);if(s.m)s.m.ende()})}}}
 
 const dauer=s=>{const m=Math.ceil(s/60-1e-6),h=Math.floor(m/60);return h?h+' Std'+(m%60?' '+m%60+' Min':''):m+' Min'};
 root.SPIELZEIT={NEU,pruefen,lage,plus,neu,grenze,bonus,fenster,tag,code,norm,codeOk,schoen,verbinden,schluessel,zu,auf,dauer};

@@ -90,7 +90,7 @@ window.APP=(()=>{let ev=null;const box=document.getElementById('ins');
  return{install,update,isApp,ready:()=>!!ev}})();
 </script>
 
-<script src="zeit/zeit.js?v=1"></script>
+<script src="zeit/zeit.js?v=2"></script>
 <script>
 {
 const cv=document.getElementById('c');let ctx=cv.getContext('2d');
@@ -577,13 +577,13 @@ const ZEIT=(()=>{
  function elternHTML(){if(!Z)return'';if(!an())return'<div class="bar zeit"><b>⏱ Spielzeit begrenzen</b><button data-z="handy" style="background:#ffc928;color:#14202a">📱 Handy verbinden</button></div>';
   const l=L(),t=l.grund==='sperre'?'Vom Handy gesperrt':l.grund==='zeit'?'Spielzeit ist um':l.grund==='uhr'?'Außerhalb der Spielzeit':l.rest==null?'Keine Begrenzung':'Noch '+Z.dauer(l.rest);
   return`<div class="bar zeit"><b>⏱ ${t} <small>· heute gespielt: ${Z.dauer(c.used)}</small></b>${l.rest!=null||l.grund?'<button data-z="15">+15 Min</button><button data-z="30">+30 Min</button><button data-z="frei">Heute ohne Grenze</button>':''}<button data-z="handy">📱 Handy</button></div>`}
- const NETZ={an:'✓ Verbindung zum Internet steht',aus:'Keine Verbindung. Bitte Internet am Tisch prüfen.',voll:'Der Vermittlungsdienst nimmt heute keine Nachrichten mehr an. Morgen geht es wieder.'};
+ const NETZ={an:'✓ Verbindung zum Internet steht',aus:'Keine Verbindung. Bitte Internet am Tisch prüfen.'};
  function handyHTML(){return`<h3>📱 Handy verbinden</h3><ol><li>Auf dem Android-Handy <b>schmetterchristoph.github.io/spieltisch/handy</b> öffnen und die App „Spielzeit“ installieren.</li><li>In der App diesen Code eingeben:</li></ol>
   <div class="code">${Z.schoen(c.code)}</div><p class="hint">${NETZ[netz]}${Date.now()-gesehen<200000?' · Handy ist verbunden':''}</p><p class="hint">Der Code gilt auch für ein zweites Handy. Wer ihn kennt, kann die Spielzeit ändern.</p>
   <div class="bar" style="margin-top:auto"><button data-z="trennen?">${trennen?'Wirklich trennen? Nochmal tippen':'Verbindung trennen'}</button><span style="flex:1"></span><button data-z="liste">Zurück</button></div>`}
  function knopf(k){const j=Date.now();if(k!=='trennen?')trennen=false;
   if(k==='handy'){if(!c.code){c.code=Z.code();c.soll=Z.pruefen(Z.NEU);c.tag=Z.tag(j);c.used=0;save();start()}return}
-  if(k==='trennen?'){if(!trennen){trennen=true;trennT=j;return}if(j-trennT<400)return;trennen=false;if(V)V.ende();V=null;c={code:'',soll:Z.pruefen(Z.NEU),tag:'',used:0};save();tick();setTimeout(()=>{PAR.hide();PAR.show(true)},0);return'Handy getrennt. Es gibt keine Zeitgrenze mehr.'}
+  if(k==='trennen?'){if(!trennen){trennen=true;trennT=j;return}if(j-trennT<400)return;trennen=false;if(V){V.leeren();V.ende()}V=null;c={code:'',soll:Z.pruefen(Z.NEU),tag:'',used:0};save();tick();setTimeout(()=>{PAR.hide();PAR.show(true)},0);return'Handy getrennt. Es gibt keine Zeitgrenze mehr.'}
   if(k==='liste')return;
   c.soll=k==='frei'?Z.neu(c.soll,j,{frei:Z.tag(j),sperre:false}):Z.plus(c.soll,c.used,j,+k);save();tick();melden();return k==='frei'?'Heute gibt es keine Grenze.':`${k} Minuten dazugegeben.`}
  start();

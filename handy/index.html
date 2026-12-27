@@ -69,7 +69,7 @@ a.laden{display:grid;place-items:center;min-height:56px;border-radius:14px;backg
   <div class="zeile"><label for="von">Von</label><input type="time" id="von"><label for="bis">bis</label><input type="time" id="bis"></div></div>
  <button class="text" id="weg">Verbindung zum Tisch trennen</button>
 </main>
-<script src="../zeit/zeit.js?v=1"></script>
+<script src="../zeit/zeit.js?v=2"></script>
 <script>
 {
 const Z=SPIELZEIT,$=i=>document.getElementById(i),LS='spielzeit.handy',APP=/SpielzeitApp/.test(navigator.userAgent);
@@ -96,7 +96,7 @@ function used(){const i=c.ist;if(!i||Z.tag(c.da)!==Z.tag(jetzt()))return 0;retur
 function zeichnen(){const da=!!c.code&&!probe;$('verbinden').hidden=da;$('haupt').hidden=!da;$('laden').hidden=APP||da;if(!da)return;
  const s=c.soll,j=jetzt(),u=used(),l=Z.lage(s,u,j),i=c.ist,frei=s.frei===Z.tag(j);
  $('punkt').className='punkt'+(an?' an':'');
- $('tisch').textContent=netz==='voll'?'Der Dienst nimmt heute nichts mehr an':netz!=='an'?'Keine Internetverbindung …':an?(l.grund?'Tisch ist an und gesperrt':i.spiel?'Gerade läuft: '+i.spiel:'Tisch ist an'):jetzt()-seit<12000&&frage<2?'Tisch wird gesucht …':'Tisch ist aus oder ohne Internet';
+ $('tisch').textContent=netz!=='an'?'Keine Internetverbindung …':an?(l.grund?'Tisch ist an und gesperrt':i.spiel?'Gerade läuft: '+i.spiel:'Tisch ist an'):jetzt()-seit<12000&&frage<2?'Tisch wird gesucht …':'Tisch ist aus oder ohne Internet';
  let z,un,p=100;const ges='Heute gespielt: '+Z.dauer(u);
  if(l.grund==='sperre'){z='Gesperrt';un=ges;p=0}else if(l.grund==='zeit'){z='Zeit ist um';un=ges;p=0}else if(l.grund==='uhr'){z='Keine Spielzeit';un=`Erlaubt von ${s.von} bis ${s.bis}`;p=0}
  else if(l.rest==null){z='Ohne Grenze';un=ges}else{z=Z.dauer(l.rest);un='übrig · '+Z.dauer(u)+' gespielt';p=Math.min(100,100*l.rest/Math.max(60,l.rest+u))}
@@ -123,7 +123,7 @@ const fehler=t=>{$('fehler').textContent=t;$('fehler').hidden=!t;$('los').disabl
 $('code').addEventListener('input',e=>{const n=Z.norm(e.target.value).slice(0,12);if(e.target.selectionStart===e.target.value.length)e.target.value=Z.schoen(n);if(!$('fehler').hidden)fehler('')});
 $('form').addEventListener('submit',e=>{e.preventDefault();if(probe)return;const code=Z.norm($('code').value);
  if(!Z.codeOk(code))return fehler(code.length!==12?'Der Code hat 12 Zeichen.':'Im Code gibt es kein I, O, 0 oder 1. Bitte nochmal vergleichen.');
- probe={code,t:setTimeout(()=>{const n=netz;probe=null;if(V)V.ende();V=null;clearTimeout(hT);netz='aus';fehler(n==='an'?'Der Tisch antwortet nicht. Ist er an, und stimmt der Code?':n==='voll'?'Der Vermittlungsdienst nimmt heute keine Nachrichten mehr an.':'Keine Verbindung zum Internet.')},25000)};
+ probe={code,t:setTimeout(()=>{const n=netz;probe=null;if(V)V.ende();V=null;clearTimeout(hT);netz='aus';fehler(n==='an'?'Der Tisch antwortet nicht. Ist er an, und stimmt der Code?':'Keine Verbindung zum Internet.')},25000)};
  $('code').blur();fehler('');start(code)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden||!V)return;V.jetzt();frage=0;hallo(100)});
 setInterval(()=>{if(c.code&&!probe)zeichnen()},1000);
