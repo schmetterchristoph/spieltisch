@@ -15,7 +15,7 @@ for (const b of seen.values()) {
   let s = 0; for (const n of [0, ...NUMS]) s += returns(b, 10, n);
   assert.equal(s, b.pay === 1 ? 365 : 360, b.id); // Bankvorteil 1/37 bzw. 1/74
 }
-assert.deepEqual(toChips(631), [500, 100, 25, 5, 1]);
+assert.deepEqual(toChips(2631), [1000, 1000, 500, 100, 25, 5, 1]);
 const n = +process.argv[2] || 3700, c = Array(37).fill(0); let tMax = 0, tMin = 99, sum = 0, hits = {};
 for (let i = 0; i < n; i++) { const w = new Wheel(); w.hit = k => (hits[k] = (hits[k] || 0) + 1); w.launch(); while (w.on) w.update(1 / 60); c[w.index]++; tMax = Math.max(tMax, w.t); tMin = Math.min(tMin, w.t); sum += w.t; }
 const e = n / 37, chi = c.reduce((a, k) => a + (k - e) ** 2 / e, 0);

@@ -10,7 +10,7 @@ const eur = v => Math.round(v).toLocaleString('de-DE') + ' €', ease = k => 1 -
 const store = { get() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify({ ...this.get(), ...o })); } catch (e) {} } };
 // Echter Zufall vom Gerät für Abwurf und Kessel
 const rand = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; } catch (e) { return Math.random(); } };
-const RACK = i => -0.196 + i * 0.061, CY = 0.043;
+const RACK = i => -0.207 + i * 0.0514, RS0 = 1.35, RS1 = 1.6, CY = 0.043;
 const BTN = { undo: [0.107, 0.05], clear: [0.162, 0.05], again: [0.217, 0.05], done: [0.327, 0.15] };
 
 export function create({ ctx, seat = 0, saved: st0 = null }) {
@@ -108,7 +108,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
       if (btnIn(q, BTN.done)) { if (!a.bank && !a.bets.size) { a.bank += LOAN; a.loan += LOAN; note(a, `Kredit von der Bank: ${eur(LOAN)}`, 3); SFX.pay(6); return; } return done(a); }
       if (a.ready) { note(a, 'Tippe auf „Bereit“, um noch zu ändern'); return SFX.bad(); }
       if (btnIn(q, BTN.undo)) return undo(a); if (btnIn(q, BTN.clear)) return clear(a); if (btnIn(q, BTN.again)) return again(a);
-      for (let i = 0; i < 5; i++) if (Math.abs(q.x - RACK(i)) < 0.031) { a.chip = i; dirty = true; SFX.lift(); return; } return;
+      for (let i = 0; i < DENOMS.length; i++) if (Math.abs(q.x - RACK(i)) < 0.0257) { a.chip = i; dirty = true; SFX.lift(); return; } return;
     }
     if (a.ready) { note(a, 'Tippe auf „Bereit“, um noch zu ändern'); return SFX.bad(); }
     ptr.set(p.id, { s: h.s, bet: betAt(q.x, q.y) });
@@ -141,7 +141,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     const all = [];
     for (const p of pl) {
       const L = []; if (p.on) {
-        DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0); for (let k = 0; k < 3; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: sel ? 1.72 : 1.45 }); } });
+        DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0); for (let k = 0; k < 3; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: sel ? RS1 : RS0 }); } });
         for (const b of p.bets.values()) toChips(b.sum).forEach((d, i) => { const q = stackAt(p.s, b.bet, i), j = Math.sin(i * 7.3 + b.bet.x * 90) * 0.0007; L.push({ d, x: q.x + j, y: q.y - j, z: q.z, rot: q.rot + (i ? j * 200 : 0) }); });
       }
       const g = L.map(c => [c.d, c.x.toFixed(4), c.y.toFixed(4), c.z.toFixed(4)].join()).join(';'); if (g !== sigs[p.s]) { sigs[p.s] = g; strip(p.s); } all.push(...L);
@@ -151,7 +151,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
   // Fliegende Jetons kommen gestochen scharf aus der 2D-Anzeige; ihr Bild wird vom 3D-Jeton auf dem Rand abgenommen
   function grab() {
     const p = active()[0]; if (!p) return; sprites = {}; const f = sc.pw / W;
-    DENOMS.forEach((d, i) => { const sel = i === p.chip, z = RAIL_Z + 2 * CHIP_H * 1.2 + (sel ? 0.006 : 0) + CHIP_H * (sel ? 1.72 : 1.45), q = world(p.s, RACK(i), CY + (sel ? 0.006 : 0), z - CHIP_H * (sel ? 1.72 : 1.45)), c = sc.project(q.x, q.y, z), r = ((CHIP_R * (sel ? 1.72 : 1.45) * u * sc.D) / (sc.D - z)) * f, n = Math.ceil(r * 2), k = document.createElement('canvas'); k.width = k.height = n; const g = k.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, r - 0.7, 0, 7); g.clip(); g.translate(n / 2, n / 2); g.rotate(-ANG[p.s]); g.drawImage(cv, -c.x * f, -c.y * f); sprites[d] = k; });
+    DENOMS.forEach((d, i) => { const sel = i === p.chip, z = RAIL_Z + 2 * CHIP_H * 1.2 + (sel ? 0.006 : 0) + CHIP_H * (sel ? RS1 : RS0), q = world(p.s, RACK(i), CY + (sel ? 0.006 : 0), z - CHIP_H * (sel ? RS1 : RS0)), c = sc.project(q.x, q.y, z), r = ((CHIP_R * (sel ? RS1 : RS0) * u * sc.D) / (sc.D - z)) * f, n = Math.ceil(r * 2), k = document.createElement('canvas'); k.width = k.height = n; const g = k.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, r - 0.7, 0, 7); g.clip(); g.translate(n / 2, n / 2); g.rotate(-ANG[p.s]); g.drawImage(cv, -c.x * f, -c.y * f); sprites[d] = k; });
   }
   function sprite(f, x, y, z, s, rot) { const c = sc.project(x, y, z), g = sc.project(x + z * 0.25, y - z * 0.34, 0), r = (CHIP_R * s * u * sc.D) / (sc.D - z); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(g.x + r * 0.06, g.y + r * 0.08, r, 0, 7); ctx.fill(); ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-rot); ctx.drawImage(sprites[f.d], -r, -r, 2 * r, 2 * r); ctx.restore(); }
   function fliers() {
@@ -181,7 +181,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     pill(-0.318, -CY, 0.158, 0.066, 0.012, 'rgba(12,6,3,.78)', COL[s]); text(eur(p.shown), -0.318, -CY - 0.0085, 0.03, '#ffe9a8', { max: 0.145, f: SERIF }); const st = state === 'pay' ? p.stake : stakeOf(p);
     text(p.loan ? `Kredit ${eur(p.loan)}` : st ? `Einsatz ${eur(st)}` : NAME[s], -0.318, -CY + 0.0185, 0.0165, p.loan ? '#ff9d8a' : COL[s], { max: 0.145, w: 700 });
     if (state === 'lobby') { pill(0, -(TB.y0 + TB.top) / 2, 0.82, TB.top - TB.y0 + 0.01, 0.012, 'rgba(0,0,0,.35)'); button(0, -0.19, 0.32, 0.085, 'Dabei ✓', true, COL[s], COL[s], '#fff', 0.036); return; }
-    ctx.beginPath(); ctx.arc(RACK(p.chip) * u, -(CY + 0.006) * u, 0.0315 * u, 0, 7); ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.0035 * u; ctx.stroke();
+    ctx.beginPath(); ctx.arc(RACK(p.chip) * u, -(CY + 0.006) * u, 0.0283 * u, 0, 7); ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.0035 * u; ctx.stroke();
     if (state === 'bet') {
       if (p.pause) { pill(0, -(TB.y0 + TB.top) / 2, 0.82, TB.top - TB.y0 + 0.01, 0.012, 'rgba(0,0,0,.6)'); text('Pause', 0, -0.21, 0.04, '#fff'); text('Zum Weiterspielen antippen', 0, -0.165, 0.024, '#ffe9b8', { w: 700 }); return; }
       const e = !p.ready, has = p.bets.size > 0; button(BTN.undo[0], -CY, BTN.undo[1], 0.056, '↶', e && has, '#6a5a4a', '#2c221a', '#fff', 0.034); button(BTN.clear[0], -CY, BTN.clear[1], 0.056, '✕', e && has, '#6a5a4a', '#2c221a', '#fff', 0.028); button(BTN.again[0], -CY, BTN.again[1], 0.056, has ? '×2' : '↻', e && (has || !!p.last), '#6a5a4a', '#2c221a', '#fff', has ? 0.026 : 0.034);

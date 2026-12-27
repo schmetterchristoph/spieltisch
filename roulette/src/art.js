@@ -63,12 +63,12 @@ export function pockets() {
   ORDER.forEach((n, i) => { g.fillStyle = HEX[colorOf(n)]; g.fillRect(i * cw, 0, cw, 64); });
   const s = g.createLinearGradient(0, 0, 0, 64); s.addColorStop(0, 'rgba(0,0,0,.6)'); s.addColorStop(0.35, 'rgba(0,0,0,.05)'); s.addColorStop(1, 'rgba(0,0,0,.45)'); g.fillStyle = s; g.fillRect(0, 0, c.width, 64); return c;
 }
-const CHIP = { 1: ['#e8e2d2', '#2b5fa8', '#26303c'], 5: ['#c3172a', '#fff3e0', '#fff'], 25: ['#0f8a4c', '#fff3e0', '#fff'], 100: ['#1b1b20', '#e8c25a', '#ffe08a'], 500: ['#6a249c', '#ffd8f4', '#fff'] };
+const CHIP = { 1: ['#e8e2d2', '#2b5fa8', '#26303c'], 5: ['#c3172a', '#fff3e0', '#fff'], 25: ['#0f8a4c', '#fff3e0', '#fff'], 100: ['#1b1b20', '#e8c25a', '#ffe08a'], 500: ['#6a249c', '#ffd8f4', '#fff'], 1000: ['#e08a10', '#fff1c4', '#2c1402'] };
 export function chipTop(d) {
   const [a, b, t] = CHIP[d], [c, g] = cv(256, 256), R = 128; g.translate(R, R); g.fillStyle = a; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
   g.fillStyle = b; for (let i = 0; i < 8; i++) { g.save(); g.rotate((i * Math.PI) / 4); g.beginPath(); g.arc(0, 0, R, -0.17, 0.17); g.arc(0, 0, R * 0.79, 0.17, -0.17, true); g.fill(); g.restore(); }
   g.strokeStyle = b; g.lineWidth = 4; g.setLineDash([13, 8]); g.beginPath(); g.arc(0, 0, R * 0.7, 0, 7); g.stroke(); g.setLineDash([]); g.lineWidth = 3; g.beginPath(); g.arc(0, 0, R * 0.61, 0, 7); g.stroke();
   const s = g.createRadialGradient(-30, -35, 5, 0, 0, R * 0.6); s.addColorStop(0, 'rgba(255,255,255,.22)'); s.addColorStop(1, 'rgba(0,0,0,.12)'); g.fillStyle = s; g.beginPath(); g.arc(0, 0, R * 0.6, 0, 7); g.fill();
-  g.font = `900 ${d > 99 ? 74 : d > 9 ? 96 : 110}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = t; g.fillText(d, 0, 6); return c;
+  g.font = `900 ${d > 999 ? 60 : d > 99 ? 74 : d > 9 ? 96 : 110}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = t; g.fillText(d, 0, 6); return c;
 }
 export function chipSide(d) { const [a, b] = CHIP[d], [c, g] = cv(256, 16); g.fillStyle = a; g.fillRect(0, 0, 256, 16); g.fillStyle = b; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 11, 0, 11, 16); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, 256, 2); g.fillRect(0, 14, 256, 2); return c; }
