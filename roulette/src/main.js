@@ -1,7 +1,7 @@
 // Spielablauf, vier Plätze, Berührung und Anzeige. Wird von Spieltisch.html über window.Roulette3D gestartet.
 import { Scene, QUAL, S, BOWL, CHIP_R, CHIP_H, RAIL_Z } from './scene.js';
 import { Wheel } from './physics.js';
-import { ORDER, RAIL, DENOMS, TB, betAt, numRect, returns, toChips, colorOf, isRed } from './layout.js';
+import { ORDER, RAIL, DENOMS, PLAQUE, PW, PH, TB, betAt, numRect, returns, toChips, colorOf, isRed } from './layout.js';
 import { HEX, SERIF } from './art.js';
 import { Snd, SFX, say } from './audio.js';
 const COL = ['#ff4b4b', '#3b82f6', '#ffc928', '#22c55e'], NAME = ['Rot', 'Blau', 'Gelb', 'Grün'], ANG = [0, Math.PI / 2, Math.PI, -Math.PI / 2];
@@ -10,8 +10,8 @@ const eur = v => Math.round(v).toLocaleString('de-DE') + ' €', ease = k => 1 -
 const store = { get() { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } }, set(o) { try { localStorage.setItem(LS, JSON.stringify({ ...this.get(), ...o })); } catch (e) {} } };
 // Echter Zufall vom Gerät für Abwurf und Kessel
 const rand = () => { try { return crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296; } catch (e) { return Math.random(); } };
-const RACK = i => -0.207 + i * 0.0514, RS0 = 1.35, RS1 = 1.6, CY = 0.043;
-const BTN = { undo: [0.107, 0.05], clear: [0.162, 0.05], again: [0.217, 0.05], done: [0.327, 0.15] };
+const PI = DENOMS.indexOf(PLAQUE), RACK = i => (i === PI ? 0.098 : -0.222 + i * 0.051), size = (i, sel) => (sel ? (i === PI ? 1.45 : 1.6) : 1.35), CY = 0.043;
+const BTN = { undo: [0.1585, 0.044], clear: [0.2065, 0.044], again: [0.2545, 0.044], done: [0.341, 0.12] };
 
 export function create({ ctx, seat = 0, saved: st0 = null }) {
   const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;inset:0;width:100vw;height:100vh;z-index:0;display:block;pointer-events:none;background:#050302'; document.body.append(cv);
@@ -108,7 +108,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
       if (btnIn(q, BTN.done)) { if (!a.bank && !a.bets.size) { a.bank += LOAN; a.loan += LOAN; note(a, `Kredit von der Bank: ${eur(LOAN)}`, 3); SFX.pay(6); return; } return done(a); }
       if (a.ready) { note(a, 'Tippe auf „Bereit“, um noch zu ändern'); return SFX.bad(); }
       if (btnIn(q, BTN.undo)) return undo(a); if (btnIn(q, BTN.clear)) return clear(a); if (btnIn(q, BTN.again)) return again(a);
-      for (let i = 0; i < DENOMS.length; i++) if (Math.abs(q.x - RACK(i)) < 0.0257) { a.chip = i; dirty = true; SFX.lift(); return; } return;
+      for (let i = 0; i < DENOMS.length; i++) if (Math.abs(q.x - RACK(i)) < (i === PI ? 0.034 : 0.0255)) { a.chip = i; dirty = true; SFX.lift(); return; } return;
     }
     if (a.ready) { note(a, 'Tippe auf „Bereit“, um noch zu ändern'); return SFX.bad(); }
     ptr.set(p.id, { s: h.s, bet: betAt(q.x, q.y) });
@@ -132,7 +132,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     if (state === 'show' && t > 2.8) { sc.zoom = Math.max(0, sc.zoom - dt / 1.1); if (sc.zoom === 0) { rolled = 0; payout(); } }
     if (state === 'pay') { if (!rolled && t > 2.9) { rolled = 1; credit(); } if (t > 4.4) nextRound(); }
     if (dirty) { chips(); dirty = false; }
-    sc.dolly.forEach((o, s) => { const on = pl[s].on && result !== null && state === 'pay'; if (o.visible && !on) strip(s); const fresh = on && !o.visible; o.visible = on; if (on && (t < 0.7 || fresh || o.position.z > 0)) { const r = numRect(result), k = ease(clamp(t / 0.5, 0, 1)), q = world(s, r[0] + r[2] / 2, r[1] + r[3] / 2); o.position.set(q.x, q.y, 0.2 * (1 - k)); sc.touch(q.x, q.y, 0.07, 0.07, true); } });
+    sc.dolly.forEach((o, s) => { const on = pl[s].on && result !== null && state === 'pay'; if (o.visible && !on) strip(s); const fresh = on && !o.visible; o.visible = on; if (on && (t < 0.7 || fresh || o.position.z > 0)) { const r = numRect(result), z = 0.2 * (1 - ease(clamp(t / 0.5, 0, 1))), c = [r[0] + r[2] / 2, r[1] + r[3] / 2], q = world(s, ...c, z), g = world(s, ...c); if (!z) strip(s); o.position.set(q.x, q.y, z); sc.touch(g.x, g.y, 0.07, 0.07, true); } });
     sc.frame(dt, wheel);
   }
   function strip(s) { const q = world(s, 0, 0.155), a = 0.43, b = 0.165; sc.touch(q.x, q.y, s % 2 ? b : a, s % 2 ? a : b); } // Platz neu zeichnen
@@ -141,7 +141,7 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
     const all = [];
     for (const p of pl) {
       const L = []; if (p.on) {
-        DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0); for (let k = 0; k < 3; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: sel ? RS1 : RS0 }); } });
+        DENOMS.forEach((d, i) => { const sel = i === p.chip, y = CY + (sel ? 0.006 : 0); for (let k = 0; k < 3; k++) { const q = world(p.s, RACK(i), y, RAIL_Z + k * CHIP_H * 1.2 + (sel ? 0.006 : 0)); L.push({ d, x: q.x, y: q.y, z: q.z, rot: q.rot, s: size(i, sel) }); } });
         for (const b of p.bets.values()) toChips(b.sum).forEach((d, i) => { const q = stackAt(p.s, b.bet, i), j = Math.sin(i * 7.3 + b.bet.x * 90) * 0.0007; L.push({ d, x: q.x + j, y: q.y - j, z: q.z, rot: q.rot + (i ? j * 200 : 0) }); });
       }
       const g = L.map(c => [c.d, c.x.toFixed(4), c.y.toFixed(4), c.z.toFixed(4)].join()).join(';'); if (g !== sigs[p.s]) { sigs[p.s] = g; strip(p.s); } all.push(...L);
@@ -151,9 +151,9 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
   // Fliegende Jetons kommen gestochen scharf aus der 2D-Anzeige; ihr Bild wird vom 3D-Jeton auf dem Rand abgenommen
   function grab() {
     const p = active()[0]; if (!p) return; sprites = {}; const f = sc.pw / W;
-    DENOMS.forEach((d, i) => { const sel = i === p.chip, z = RAIL_Z + 2 * CHIP_H * 1.2 + (sel ? 0.006 : 0) + CHIP_H * (sel ? RS1 : RS0), q = world(p.s, RACK(i), CY + (sel ? 0.006 : 0), z - CHIP_H * (sel ? RS1 : RS0)), c = sc.project(q.x, q.y, z), r = ((CHIP_R * (sel ? RS1 : RS0) * u * sc.D) / (sc.D - z)) * f, n = Math.ceil(r * 2), k = document.createElement('canvas'); k.width = k.height = n; const g = k.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, r - 0.7, 0, 7); g.clip(); g.translate(n / 2, n / 2); g.rotate(-ANG[p.s]); g.drawImage(cv, -c.x * f, -c.y * f); sprites[d] = k; });
+    DENOMS.forEach((d, i) => { const sel = i === p.chip, z = RAIL_Z + 2 * CHIP_H * 1.2 + (sel ? 0.006 : 0) + CHIP_H * size(i, sel), q = world(p.s, RACK(i), CY + (sel ? 0.006 : 0), z - CHIP_H * size(i, sel)), c = sc.project(q.x, q.y, z), r = ((CHIP_R * size(i, sel) * u * sc.D) / (sc.D - z)) * f, n = Math.ceil(r * 2 * (d === PLAQUE ? PW : 1)), k = document.createElement('canvas'); k.width = k.height = n; const g = k.getContext('2d'); g.beginPath(); if (d === PLAQUE) g.roundRect(n / 2 - r * PW + 0.7, n / 2 - r * PH + 0.7, 2 * r * PW - 1.4, 2 * r * PH - 1.4, r * 0.24); else g.arc(n / 2, n / 2, r - 0.7, 0, 7); g.clip(); g.translate(n / 2, n / 2); g.rotate(-ANG[p.s]); g.drawImage(cv, -c.x * f, -c.y * f); sprites[d] = k; });
   }
-  function sprite(f, x, y, z, s, rot) { const c = sc.project(x, y, z), g = sc.project(x + z * 0.25, y - z * 0.34, 0), r = (CHIP_R * s * u * sc.D) / (sc.D - z); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.beginPath(); ctx.arc(g.x + r * 0.06, g.y + r * 0.08, r, 0, 7); ctx.fill(); ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-rot); ctx.drawImage(sprites[f.d], -r, -r, 2 * r, 2 * r); ctx.restore(); }
+  function sprite(f, x, y, z, s, rot) { const c = sc.project(x, y, z), g = sc.project(x + z * 0.25, y - z * 0.34, 0), r = (CHIP_R * s * u * sc.D) / (sc.D - z); ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.save(); ctx.translate(g.x + r * 0.06, g.y + r * 0.08); ctx.rotate(-rot); ctx.beginPath(); if (f.d === PLAQUE) ctx.roundRect(-r * PW, -r * PH, 2 * r * PW, 2 * r * PH, r * 0.24); else ctx.arc(0, 0, r, 0, 7); ctx.fill(); ctx.restore(); ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(-rot); const R = f.d === PLAQUE ? r * PW : r; ctx.drawImage(sprites[f.d], -R, -R, 2 * R, 2 * R); ctx.restore(); }
   function fliers() {
     if (!flights.length) return; if (!sprites) grab(); if (!sprites) return;
     for (const f of flights) {
@@ -178,15 +178,15 @@ export function create({ ctx, seat = 0, saved: st0 = null }) {
   function seatUI(p) {
     const s = p.s;
     if (!p.on) { if (state === 'pay') return; pill(0, -(TB.y0 + TB.top) / 2, 0.82, TB.top - TB.y0 + 0.01, 0.012, 'rgba(0,0,0,.5)'); button(0, -0.19, 0.32, 0.085, 'Mitspielen', true, '#fff', '#d8d8d8', '#14202a', 0.036); text(`Startgeld ${eur(START)} (Spielgeld)`, 0, -0.125, 0.021, '#ffe9b8', { w: 700 }); return; }
-    pill(-0.318, -CY, 0.158, 0.066, 0.012, 'rgba(12,6,3,.78)', COL[s]); text(eur(p.shown), -0.318, -CY - 0.0085, 0.03, '#ffe9a8', { max: 0.145, f: SERIF }); const st = state === 'pay' ? p.stake : stakeOf(p);
-    text(p.loan ? `Kredit ${eur(p.loan)}` : st ? `Einsatz ${eur(st)}` : NAME[s], -0.318, -CY + 0.0185, 0.0165, p.loan ? '#ff9d8a' : COL[s], { max: 0.145, w: 700 });
+    pill(-0.327, -CY, 0.14, 0.066, 0.012, 'rgba(12,6,3,.78)', COL[s]); text(eur(p.shown), -0.327, -CY - 0.0085, 0.03, '#ffe9a8', { max: 0.128, f: SERIF }); const st = state === 'pay' ? p.stake : stakeOf(p);
+    text(p.loan ? `Kredit ${eur(p.loan)}` : st ? `Einsatz ${eur(st)}` : NAME[s], -0.327, -CY + 0.0185, 0.0165, p.loan ? '#ff9d8a' : COL[s], { max: 0.128, w: 700 });
     if (state === 'lobby') { pill(0, -(TB.y0 + TB.top) / 2, 0.82, TB.top - TB.y0 + 0.01, 0.012, 'rgba(0,0,0,.35)'); button(0, -0.19, 0.32, 0.085, 'Dabei ✓', true, COL[s], COL[s], '#fff', 0.036); return; }
-    ctx.beginPath(); ctx.arc(RACK(p.chip) * u, -(CY + 0.006) * u, 0.0283 * u, 0, 7); ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.0035 * u; ctx.stroke();
+    ctx.beginPath(); if (p.chip === PI) ctx.roundRect((RACK(PI) - 0.0375) * u, -(CY + 0.006 + 0.029) * u, 0.075 * u, 0.058 * u, 0.008 * u); else ctx.arc(RACK(p.chip) * u, -(CY + 0.006) * u, 0.0283 * u, 0, 7); ctx.strokeStyle = '#ffe28a'; ctx.lineWidth = 0.0035 * u; ctx.stroke();
     if (state === 'bet') {
       if (p.pause) { pill(0, -(TB.y0 + TB.top) / 2, 0.82, TB.top - TB.y0 + 0.01, 0.012, 'rgba(0,0,0,.6)'); text('Pause', 0, -0.21, 0.04, '#fff'); text('Zum Weiterspielen antippen', 0, -0.165, 0.024, '#ffe9b8', { w: 700 }); return; }
       const e = !p.ready, has = p.bets.size > 0; button(BTN.undo[0], -CY, BTN.undo[1], 0.056, '↶', e && has, '#6a5a4a', '#2c221a', '#fff', 0.034); button(BTN.clear[0], -CY, BTN.clear[1], 0.056, '✕', e && has, '#6a5a4a', '#2c221a', '#fff', 0.028); button(BTN.again[0], -CY, BTN.again[1], 0.056, has ? '×2' : '↻', e && (has || !!p.last), '#6a5a4a', '#2c221a', '#fff', has ? 0.026 : 0.034);
       if (!p.bank && !has) button(BTN.done[0], -CY, BTN.done[1], 0.062, 'Neuer Kredit', true, '#ff9d8a', '#c23a28', '#fff'); else if (p.ready) button(BTN.done[0], -CY, BTN.done[1], 0.062, 'Bereit ✓', true, '#4ade80', '#15803d', '#fff', 0.028); else button(BTN.done[0], -CY, BTN.done[1], 0.062, (has ? 'Fertig' : 'Aussetzen') + (timer ? ` ${Math.ceil(timer)}` : ''), true, timer && timer < 10 ? '#ffb46a' : undefined, timer && timer < 10 ? '#d8541c' : undefined, undefined, 0.028);
-      for (const b of p.bets.values()) if (toChips(b.sum).length > 1) { ctx.save(); ctx.font = `800 ${0.0125 * u}px ${SANS}`; const m = ctx.measureText(b.sum).width / u + 0.01; pill(b.bet.x, -b.bet.y + CHIP_R + 0.003, m, 0.0165, 0.006, 'rgba(0,0,0,.82)'); text(String(b.sum), b.bet.x, -b.bet.y + CHIP_R + 0.0035, 0.0125, '#ffe9a8'); ctx.restore(); }
+      for (const b of p.bets.values()) if (toChips(b.sum).length > 1) { ctx.save(); ctx.font = `800 ${0.0125 * u}px ${SANS}`; const m = ctx.measureText(b.sum.toLocaleString('de-DE')).width / u + 0.01, lo = b.sum >= PLAQUE ? CHIP_R * PH : CHIP_R; pill(b.bet.x, -b.bet.y + lo + 0.003, m, 0.0165, 0.006, 'rgba(0,0,0,.82)'); text(b.sum.toLocaleString('de-DE'), b.bet.x, -b.bet.y + lo + 0.0035, 0.0125, '#ffe9a8'); ctx.restore(); }
       for (const k of ptr.values()) if (k.s === s && k.bet) { const m = `${k.bet.name}   ${k.bet.pay} : 1`; ctx.font = `800 ${0.026 * u}px ${SANS}`; const l = ctx.measureText(m).width / u + 0.04; pill(0, -TB.top - 0.028, l, 0.046, 0.023, 'rgba(10,5,2,.9)', '#e6c266'); text(m, 0, -TB.top - 0.028, 0.026, '#ffe9a8'); }
     }
     if (state === 'pay' && t > 0.5) {

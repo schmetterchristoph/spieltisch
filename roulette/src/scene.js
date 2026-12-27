@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { P, N, STEP, RB, DEFL, surface } from './physics.js';
-import { RAIL, DENOMS } from './layout.js';
+import { RAIL, DENOMS, PLAQUE, PW, PH } from './layout.js';
 import * as Art from './art.js';
 export const S = 0.168, BOWL = S * 1.14, CHIP_R = 0.0165, CHIP_H = 0.0046, RAIL_Z = 0.012;
 const FOV = 30, CAM = 0.5 / Math.tan((FOV * Math.PI) / 360), MAXC = 900;
@@ -82,8 +82,13 @@ export class Scene {
     this.ball = this.mesh(new T.SphereGeometry(RB, 28, 20), m.ivory, W); this.ball.visible = false;
   }
   chipMeshes() {
-    const g = new T.CylinderGeometry(1, 1, 1, 40); g.rotateX(Math.PI / 2); g.translate(0, 0, 0.5); this.chips = {};
-    for (const d of DENOMS) { const top = new T.MeshStandardMaterial({ map: this.ctex(Art.chipTop(d)), roughness: 0.35 }), side = new T.MeshStandardMaterial({ map: this.ctex(Art.chipSide(d)), roughness: 0.4 }); const m = (this.chips[d] = new T.InstancedMesh(g, [side, top, top], MAXC)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.s.add(m); }
+    const g = new T.CylinderGeometry(1, 1, 1, 40); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI / 2); g.translate(0, 0, 0.5); this.chips = {};
+    // Goldplakette: abgerundete Platte mit Fase
+    const b = 0.06, r = 0.2, w = PW - b, h = PH - b, sh = new T.Shape(); sh.moveTo(-w + r, -h); sh.lineTo(w - r, -h); sh.quadraticCurveTo(w, -h, w, -h + r); sh.lineTo(w, h - r); sh.quadraticCurveTo(w, h, w - r, h); sh.lineTo(-w + r, h); sh.quadraticCurveTo(-w, h, -w, h - r); sh.lineTo(-w, -h + r); sh.quadraticCurveTo(-w, -h, -w + r, -h);
+    const pg = new T.ExtrudeGeometry(sh, { depth: 0.64, bevelEnabled: true, bevelSize: b, bevelThickness: 0.18, bevelSegments: 2, curveSegments: 6 }); pg.translate(0, 0, 0.18); const pu = pg.attributes.uv, pp = pg.attributes.position; for (let i = 0; i < pu.count; i++) pu.setXY(i, (pp.getX(i) / PW + 1) / 2, (pp.getY(i) / PH + 1) / 2);
+    const add = (d, geo, mats) => { const m = (this.chips[d] = new T.InstancedMesh(geo, mats, MAXC)); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.count = 0; this.s.add(m); };
+    add(PLAQUE, pg, [new T.MeshStandardMaterial({ map: this.ctex(Art.plaque()), roughness: 0.34, metalness: 0.35, envMapIntensity: 1.2 }), this.m.bright]);
+    for (const d of DENOMS) { if (d === PLAQUE) continue; const top = new T.MeshStandardMaterial({ map: this.ctex(Art.chipTop(d)), roughness: 0.35 }), side = new T.MeshStandardMaterial({ map: this.ctex(Art.chipSide(d)), roughness: 0.4 }); add(d, g, [side, top, top]); }
     // Dolly: gläserner Marker auf der Gewinnzahl
     this.dolly = [0, 1, 2, 3].map(() => { const o = new T.Group(), a = this.mesh(lathe([[0, 0.034], [0.004, 0.033], [0.006, 0.029], [0.004, 0.024], [0.0045, 0.014], [0.012, 0.008], [0.015, 0.003], [0.015, 0]].reverse(), 32), this.m.bright, o); a.receiveShadow = false; o.visible = false; this.s.add(o); return o; });
     this._m = new T.Matrix4(); this._q = new T.Quaternion(); this._z = V(0, 0, 1);

@@ -5,7 +5,8 @@ const REDS = new Set([1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32,
 export const isRed = n => REDS.has(n);
 export const colorOf = n => (n === 0 ? 'green' : isRed(n) ? 'red' : 'black');
 export const RAIL = 0.085;
-export const DENOMS = [1, 5, 25, 100, 500, 1000];
+export const PLAQUE = 10000, PW = 1.5, PH = 1.15; // eckige Goldplakette, halbe Maße in Jeton-Radien
+export const DENOMS = [1, 5, 25, 100, 500, 1000, PLAQUE];
 // Tableau: Null links, zwölf Spalten, rechts die Kolonnen; vorne Dutzende und einfache Chancen
 export const TB = { x0: -0.4, zw: 0.055, cw: 0.0575, rw: 0.046, oh: 0.033, y0: 0.092 };
 TB.gx = TB.x0 + TB.zw; TB.gy = TB.y0 + 2 * TB.oh; TB.top = TB.gy + 3 * TB.rw; TB.gr = TB.gx + 12 * TB.cw; TB.x1 = TB.gr + TB.zw;

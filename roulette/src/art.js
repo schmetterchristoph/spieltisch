@@ -71,4 +71,11 @@ export function chipTop(d) {
   const s = g.createRadialGradient(-30, -35, 5, 0, 0, R * 0.6); s.addColorStop(0, 'rgba(255,255,255,.22)'); s.addColorStop(1, 'rgba(0,0,0,.12)'); g.fillStyle = s; g.beginPath(); g.arc(0, 0, R * 0.6, 0, 7); g.fill();
   g.font = `900 ${d > 999 ? 60 : d > 99 ? 74 : d > 9 ? 96 : 110}px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = t; g.fillText(d, 0, 6); return c;
 }
+export function plaque() {
+  const W = 600, H = 460, [c, g] = cv(W, H), l = g.createLinearGradient(0, 0, W, H); for (const [k, a] of [[0, '#f7d774'], [0.3, '#e3ae34'], [0.5, '#fff0b0'], [0.7, '#dca22a'], [1, '#f3cc60']]) l.addColorStop(k, a); g.fillStyle = l; g.fillRect(0, 0, W, H);
+  g.strokeStyle = '#7a4a08'; g.lineWidth = 9; g.beginPath(); g.roundRect(26, 26, W - 52, H - 52, 34); g.stroke(); g.lineWidth = 3; g.beginPath(); g.roundRect(42, 42, W - 84, H - 84, 24); g.stroke();
+  g.strokeStyle = 'rgba(122,74,8,.22)'; g.lineWidth = 2; g.save(); g.beginPath(); g.roundRect(44, 44, W - 88, H - 88, 22); g.clip(); for (let i = 0; i < 26; i++) { g.beginPath(); g.ellipse(W / 2, H / 2, 40 + i * 15, 300 - i * 9, 0, 0, 7); g.stroke(); } g.restore();
+  g.fillStyle = '#5a3205'; [2, 0, 3, 1].forEach((k, i) => { g.save(); g.translate(W / 2 + (i < 2 ? -1 : 1) * (i % 3 ? 70 : 200), 98); g.scale(1, -1); suit(g, k, 0, 0, 24); g.restore(); g.save(); g.translate(W / 2 + (i < 2 ? -1 : 1) * (i % 3 ? 70 : 200), H - 98); g.scale(1, -1); suit(g, k, 0, 0, 24); g.restore(); });
+  g.font = `900 176px ${SERIF}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,250,215,.85)'; g.fillText('10.000', W / 2 + 3, H / 2 + 12, W - 110); g.fillStyle = '#3d2003'; g.fillText('10.000', W / 2, H / 2 + 8, W - 110); return c;
+}
 export function chipSide(d) { const [a, b] = CHIP[d], [c, g] = cv(256, 16); g.fillStyle = a; g.fillRect(0, 0, 256, 16); g.fillStyle = b; for (let i = 0; i < 8; i++) g.fillRect(i * 32 + 11, 0, 11, 16); g.fillStyle = 'rgba(0,0,0,.45)'; g.fillRect(0, 0, 256, 2); g.fillRect(0, 14, 256, 2); return c; }
